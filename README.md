@@ -29,18 +29,18 @@ PNG, GIF, WebP, BMP, or AVIF format.
 3. Copy `.env.example` to `.env`. Set `SUPABASE_URL` to the project URL and
    `SUPABASE_SERVICE_ROLE_KEY` to the project's service-role key. Keep `.env`
    private; never put the service-role key in browser code or commit it.
-4. Configure Gmail password-reset email in `.env`: set `SMTP_USER` to the Gmail
-   sender address and `SMTP_APP_PASSWORD` to a Gmail App Password (not the
+4. Configure Gmail password-reset email in `.env`: set `GMAIL_USER` to the Gmail
+   sender address and `GMAIL_APP_PASSWORD` to a Gmail App Password (not the
    normal account password). Enable 2-Step Verification on the Google account
-   before creating an App Password. `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, and
-   `SMTP_FROM` are shown in `.env.example`. For a hosted site, set
-   `APP_BASE_URL` to its public HTTPS URL; local development defaults to
-   `http://127.0.0.1:3000`.
+   before creating an App Password. Existing deployments using `SMTP_USER` and
+   `SMTP_APP_PASSWORD` remain supported as fallbacks.
 5. Run `npm start` and open `http://127.0.0.1:3000`.
 
-The password-reset button sends a single-use link that expires after 30
-minutes. Password reset requires the `password_resets` table created by
-`supabase-schema.sql` and valid Gmail SMTP settings.
+The password-reset flow emails a single-use 6-digit code that expires after 30
+minutes and is locked after five incorrect attempts. Password reset requires
+the `password_resets` table and its `attempts` column from `supabase-schema.sql`
+and valid Gmail credentials. Re-run the schema SQL to add the column to an
+existing project; the migration is safe to run on existing tables.
 
 For deployment, set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `PORT` as
 private environment variables on the hosting provider. Run `npm start` as the

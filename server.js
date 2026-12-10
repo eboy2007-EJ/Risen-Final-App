@@ -3,6 +3,8 @@ const http = require("node:http");
 const path = require("node:path");
 const {
   createHash,
+  createHmac,
+  randomInt,
   randomBytes,
   scrypt,
   timingSafeEqual
@@ -14,20 +16,14 @@ const HOST = process.env.HOST || (
   process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"
 );
 const PORT = Number(process.env.PORT) || 3000;
-const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
-const SMTP_PORT = Number(process.env.SMTP_PORT) || 465;
-const SMTP_SECURE = process.env.SMTP_SECURE === undefined
-  ? SMTP_PORT === 465
-  : process.env.SMTP_SECURE.toLowerCase() === "true";
-const SMTP_USER = process.env.SMTP_USER || "";
-const SMTP_APP_PASSWORD = process.env.SMTP_APP_PASSWORD || "";
-const SMTP_FROM = process.env.SMTP_FROM || SMTP_USER;
-const APP_BASE_URL = process.env.APP_BASE_URL ||
-  (process.env.NODE_ENV === "production" ? "" : `http://127.0.0.1:${PORT}`);
+const GMAIL_USER = process.env.GMAIL_USER || process.env.SMTP_USER || "";
+const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD || process.env.SMTP_APP_PASSWORD || "";
+const SMTP_FROM = process.env.SMTP_FROM || GMAIL_USER;
 const PASSWORD_HASH_LENGTH = 64;
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 const PASSWORD_RESET_COOLDOWN_MS = 60 * 1000;
-const PASSWORD_RESET_MESSAGE = "If an account exists for this email, a password reset link has been sent.";
+const PASSWORD_RESET_MAX_ATTEMPTS = 5;
+const PASSWORD_RESET_MESSAGE = "If an account exists for this email, a password reset code has been sent.";
 const MAX_PASSPORT_SIZE = 10 * 1024 * 1024;
 const PASSPORT_TYPES = new Map([
   ["image/jpeg", { matches: (file) =>
@@ -97,20 +93,18 @@ class SupabaseError extends Error {
 }
 
 function getEmailTransporter() {
-  if (!SMTP_USER || !SMTP_APP_PASSWORD || !SMTP_FROM) {
+  if (!GMAIL_USER || !GMAIL_APP_PASSWORD || !SMTP_FROM) {
     throw new HttpError(
       503,
-      "Password reset email is not configured. Set the Gmail SMTP variables in .env."
+      "Password reset email is not configured. Set GMAIL_USER and GMAIL_APP_PASSWORD in .env."
     );
   }
   if (!emailTransporter) {
     emailTransporter = nodemailer.createTransport({
-      host: SMTP_HOST,
-      port: SMTP_PORT,
-      secure: SMTP_SECURE,
+      service: "gmail",
       auth: {
-        user: SMTP_USER,
-        pass: SMTP_APP_PASSWORD.replace(/\s/g, "")
+        user: GMAIL_USER,
+        pass: GMAIL_APP_PASSWORD.replace(/\s/g, "")
       }
     });
   }
@@ -570,25 +564,10 @@ async function logIn(request, response) {
   });
 }
 
-function createPasswordResetUrl(token) {
-  if (!APP_BASE_URL) {
-    throw new HttpError(503, "Set APP_BASE_URL to the public website URL before sending reset emails.");
-  }
-  let baseUrl;
-  try {
-    baseUrl = new URL(APP_BASE_URL);
-  } catch {
-    throw new HttpError(503, "APP_BASE_URL is not a valid website URL.");
-  }
-  const isLocalHttp = process.env.NODE_ENV !== "production" &&
-    baseUrl.protocol === "http:" &&
-    ["localhost", "127.0.0.1"].includes(baseUrl.hostname);
-  if (baseUrl.protocol !== "https:" && !isLocalHttp) {
-    throw new HttpError(503, "APP_BASE_URL must use HTTPS outside local development.");
-  }
-  const resetUrl = new URL("/reset-password", baseUrl);
-  resetUrl.searchParams.set("token", token);
-  return resetUrl.toString();
+function createPasswordResetCodeHash(email, code) {
+  return createHmac("sha256", SUPABASE_SERVICE_ROLE_KEY)
+    .update(`${email}:${code}`)
+    .digest("hex");
 }
 
 async function requestPasswordReset(request, response) {
@@ -627,17 +606,17 @@ async function requestPasswordReset(request, response) {
     prefer: "return=minimal"
   });
 
-  const token = randomBytes(32).toString("hex");
-  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const code = String(randomInt(0, 1000000)).padStart(6, "0");
+  const tokenHash = createPasswordResetCodeHash(email, code);
   const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS).toISOString();
-  const resetUrl = createPasswordResetUrl(token);
   await supabaseRequest("password_resets", {
     method: "POST",
     body: {
       token_hash: tokenHash,
       email,
       expires_at: expiresAt,
-      created_at: now.toISOString()
+      created_at: now.toISOString(),
+      attempts: 0
     },
     prefer: "return=minimal"
   });
@@ -646,8 +625,9 @@ async function requestPasswordReset(request, response) {
     await transporter.sendMail({
       from: SMTP_FROM,
       to: email,
-      subject: "Password reset",
-      text: `Use this link within 30 minutes to reset your password:\n\n${resetUrl}\n\nIf you did not request a reset, ignore this email.`
+      subject: "Your Northstar password reset code",
+      text: `Your password reset code is ${code}.\n\nEnter this code in Northstar within 30 minutes to reset your password. If you did not request a reset, you can ignore this email.`,
+      html: `<p>Your Northstar password reset code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:8px">${code}</p><p>Enter this code in Northstar within 30 minutes to reset your password.</p><p>If you did not request a reset, you can ignore this email.</p>`
     });
   } catch (error) {
     console.error(
@@ -670,25 +650,55 @@ async function requestPasswordReset(request, response) {
 
 async function confirmPasswordReset(request, response) {
   const body = await readJsonBody(request);
-  if (typeof body.token !== "string" || !/^[a-f0-9]{64}$/.test(body.token)) {
-    throw new HttpError(400, "This password reset link is invalid or expired.");
+  const email = normalizeEmail(body.email);
+  if (typeof body.code !== "string" || !/^\d{6}$/.test(body.code)) {
+    throw new HttpError(400, "Enter the 6-digit password reset code.");
   }
   if (typeof body.password !== "string" || body.password.length < 8) {
     throw new HttpError(400, "Choose a password with at least 8 characters.");
   }
 
-  const tokenHash = createHash("sha256").update(body.token).digest("hex");
   const now = new Date().toISOString();
-  const tokenQuery = new URLSearchParams({
-    token_hash: `eq.${tokenHash}`,
+  const resetQuery = new URLSearchParams({
+    email: `eq.${email}`,
     expires_at: `gt.${now}`,
-    select: "token_hash,email",
+    select: "token_hash,email,attempts",
+    order: "created_at.desc",
     limit: "1"
   });
-  const resets = await supabaseRequest(`password_resets?${tokenQuery}`);
+  const resets = await supabaseRequest(`password_resets?${resetQuery}`);
   const reset = Array.isArray(resets) ? resets[0] : null;
-  if (!reset) {
-    sendJson(response, 400, { message: "This password reset link is invalid or expired." });
+  const submittedHash = Buffer.from(createPasswordResetCodeHash(email, body.code), "hex");
+  const storedHash = reset && typeof reset.token_hash === "string"
+    ? Buffer.from(reset.token_hash, "hex")
+    : Buffer.alloc(0);
+  const codeMatches = reset &&
+    storedHash.length === submittedHash.length &&
+    timingSafeEqual(storedHash, submittedHash);
+
+  if (!codeMatches) {
+    if (reset) {
+      const attempts = Number.isInteger(reset.attempts) && reset.attempts >= 0
+        ? reset.attempts
+        : 0;
+      const attemptQuery = new URLSearchParams({
+        token_hash: `eq.${reset.token_hash}`,
+        attempts: `eq.${attempts}`
+      });
+      if (attempts + 1 >= PASSWORD_RESET_MAX_ATTEMPTS) {
+        await supabaseRequest(`password_resets?${attemptQuery}`, {
+          method: "DELETE",
+          prefer: "return=minimal"
+        });
+      } else {
+        await supabaseRequest(`password_resets?${attemptQuery}`, {
+          method: "PATCH",
+          body: { attempts: attempts + 1 },
+          prefer: "return=minimal"
+        });
+      }
+    }
+    sendJson(response, 400, { message: "This password reset code is invalid or expired." });
     return;
   }
 
@@ -697,13 +707,14 @@ async function confirmPasswordReset(request, response) {
   );
   const account = Array.isArray(accountResults) ? accountResults[0] : null;
   if (!account) {
-    sendJson(response, 400, { message: "This password reset link is invalid or expired." });
+    sendJson(response, 400, { message: "This password reset code is invalid or expired." });
     return;
   }
 
   const consumeQuery = new URLSearchParams({
-    token_hash: `eq.${tokenHash}`,
+    token_hash: `eq.${reset.token_hash}`,
     expires_at: `gt.${now}`,
+    attempts: `lt.${PASSWORD_RESET_MAX_ATTEMPTS}`,
     select: "token_hash"
   });
   const consumed = await supabaseRequest(`password_resets?${consumeQuery}`, {
@@ -711,7 +722,7 @@ async function confirmPasswordReset(request, response) {
     prefer: "return=representation"
   });
   if (!Array.isArray(consumed) || consumed.length !== 1) {
-    sendJson(response, 400, { message: "This password reset link is invalid or expired." });
+    sendJson(response, 400, { message: "This password reset code is invalid or expired." });
     return;
   }
 

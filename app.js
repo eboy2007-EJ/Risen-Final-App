@@ -3,6 +3,7 @@ const dashboard = document.querySelector("#dashboard-box");
 const loginForm = document.querySelector("#login-panel");
 const signupForm = document.querySelector("#signup-panel");
 const resetForm = document.querySelector("#reset-form");
+const confirmResetForm = document.querySelector("#confirm-reset-form");
 const toastRegion = document.querySelector("#toast-region");
 const sidebar = document.querySelector("#sidebar");
 const sidebarBackdrop = document.querySelector("#sidebar-backdrop");
@@ -82,6 +83,7 @@ function switchAuthMode(mode) {
   document.querySelector("#google-signin").classList.remove("hidden");
   document.querySelector(".auth-footnote").classList.remove("hidden");
   resetForm.classList.add("hidden");
+  confirmResetForm.classList.add("hidden");
   document.querySelector("#auth-title").innerHTML = isSignup
     ? 'A fresh start<span class="accent-period">.</span>'
     : 'Welcome back<span class="accent-period">.</span>';
@@ -97,6 +99,7 @@ function showResetForm() {
   document.querySelector(".auth-divider").classList.add("hidden");
   document.querySelector("#google-signin").classList.add("hidden");
   document.querySelector(".auth-footnote").classList.add("hidden");
+  confirmResetForm.classList.add("hidden");
   resetForm.classList.remove("hidden");
   document.querySelector("#auth-title").innerHTML = 'Back in a moment<span class="accent-period">.</span>';
   document.querySelector("#auth-subtitle").textContent = "We'll help you get back into your account.";
@@ -225,21 +228,50 @@ document.querySelectorAll("[data-password-toggle]").forEach((checkbox) => {
 
 document.querySelector("#forgot-password").addEventListener("click", showResetForm);
 document.querySelector("#back-to-login").addEventListener("click", () => switchAuthMode("login"));
+document.querySelector("#back-to-login-from-code").addEventListener("click", () => switchAuthMode("login"));
 resetForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  setBusy(resetForm, true, "Sending…");
+  setBusy(resetForm, true, "Sending code…");
   try {
     const data = await requestJson("/api/password-reset/request", {
       method: "POST",
       body: JSON.stringify({ email: new FormData(resetForm).get("email") })
     });
-    showToast(data.message || "If an account exists for this email, a reset link has been sent.");
-    resetForm.reset();
-    switchAuthMode("login");
+    const email = new FormData(resetForm).get("email");
+    document.querySelector("#reset-confirm-email").value = email;
+    document.querySelector("#reset-copy").textContent = "If an account exists for this email, a reset code has been sent.";
+    resetForm.classList.add("hidden");
+    confirmResetForm.classList.remove("hidden");
+    document.querySelector("#reset-code").focus();
+    showToast(data.message || "If an account exists for this email, a reset code has been sent.");
   } catch (error) {
-    showToast(error.message || "Unable to send a reset link.", "error");
+    showToast(error.message || "Unable to send a reset code.", "error");
   } finally {
     setBusy(resetForm, false);
+  }
+});
+confirmResetForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  setBusy(confirmResetForm, true, "Resetting password…");
+  try {
+    const formData = new FormData(confirmResetForm);
+    const data = await requestJson("/api/password-reset/confirm", {
+      method: "POST",
+      body: JSON.stringify({
+        email: formData.get("email"),
+        code: formData.get("code"),
+        password: formData.get("password")
+      })
+    });
+    resetForm.reset();
+    confirmResetForm.reset();
+    document.querySelector("#reset-copy").textContent = "Enter your account email and we’ll send you a 6-digit reset code.";
+    switchAuthMode("login");
+    showToast(data.message || "Password reset successfully. You can now log in.");
+  } catch (error) {
+    showToast(error.message || "Unable to reset your password.", "error");
+  } finally {
+    setBusy(confirmResetForm, false);
   }
 });
 
@@ -295,6 +327,8 @@ document.querySelector("#logout-button").addEventListener("click", () => {
   currentUser = null;
   loginForm.reset();
   signupForm.reset();
+  resetForm.reset();
+  confirmResetForm.reset();
   switchAuthMode("login");
   showToast("Signed out of this view. Your server session remains active until it expires.", "error");
 });

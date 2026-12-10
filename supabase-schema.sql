@@ -36,8 +36,12 @@ CREATE TABLE IF NOT EXISTS public.password_resets (
   token_hash text PRIMARY KEY NOT NULL,
   email text NOT NULL,
   expires_at timestamptz NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  attempts integer NOT NULL DEFAULT 0
 );
+
+ALTER TABLE public.password_resets
+  ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS password_resets_email_created_at_idx
   ON public.password_resets (email, created_at DESC);
