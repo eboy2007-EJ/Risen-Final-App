@@ -2,11 +2,7 @@ const authScreen = document.querySelector("#auth-screen");
 const dashboard = document.querySelector("#dashboard-box");
 const loginForm = document.querySelector("#login-panel");
 const signupForm = document.querySelector("#signup-panel");
-const signupNameField = document.querySelector("#signup-name-field");
-const signupNameInput = document.querySelector("#signup-name");
 const signupEmailInput = document.querySelector("#signup-email");
-const signupMatricField = document.querySelector("#signup-matric-field");
-const signupMatricInput = document.querySelector("#signup-matric");
 const signupPasswordInput = document.querySelector("#signup-password");
 const signupExistingMessage = document.querySelector("#signup-existing-message");
 const signupSubmitLabel = document.querySelector("#signup-submit-label");
@@ -83,12 +79,6 @@ function setBusy(form, busy, pendingText) {
 function setSignupLoginMode(enabled, email = "") {
   signupLoginMode = enabled;
   existingSignupEmail = enabled ? email.trim().toLowerCase() : "";
-  signupNameField.classList.toggle("hidden", enabled);
-  signupMatricField.classList.toggle("hidden", enabled);
-  signupNameInput.disabled = enabled;
-  signupNameInput.required = !enabled;
-  signupMatricInput.disabled = enabled;
-  signupMatricInput.required = !enabled;
   signupExistingMessage.classList.toggle("hidden", !enabled);
   signupSubmitLabel.textContent = enabled ? "Login" : "Create your account";
   signupPasswordInput.autocomplete = enabled ? "current-password" : "new-password";
@@ -282,10 +272,11 @@ signupForm.addEventListener("submit", (event) => {
     }, "Signing in…");
     return;
   }
+  const email = formData.get("email");
   submitAuthForm(signupForm, "/api/signup", {
-    name: formData.get("name"),
-    email: formData.get("email"),
-    matric: formData.get("matric"),
+    name: "User",
+    email,
+    matric: email,
     password: formData.get("password")
   }, "Creating account…");
 });
