@@ -10,15 +10,15 @@ const {
   timingSafeEqual
 } = require("node:crypto");
 const { readFile } = require("node:fs/promises");
-const nodemailer = require("nodemailer");
+const { Resend } = require("resend");
 
 const HOST = process.env.HOST || (
   process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"
 );
 const PORT = Number(process.env.PORT) || 3000;
-const GMAIL_USER = process.env.GMAIL_USER || process.env.SMTP_USER || "";
-const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD || process.env.SMTP_APP_PASSWORD || "";
-const SMTP_FROM = process.env.SMTP_FROM || GMAIL_USER;
+const resend = process.env.RESEND_API_KEY
+  ? new Resend(process.env.RESEND_API_KEY)
+  : null;
 const PASSWORD_HASH_LENGTH = 64;
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 const PASSWORD_RESET_COOLDOWN_MS = 60 * 1000;
@@ -44,7 +44,6 @@ const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 let supabaseBaseUrl;
 let supabaseProjectUrl;
-let emailTransporter;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the server environment.");
@@ -90,25 +89,6 @@ class SupabaseError extends Error {
     this.code = code;
     this.detail = detail;
   }
-}
-
-function getEmailTransporter() {
-  if (!GMAIL_USER || !GMAIL_APP_PASSWORD || !SMTP_FROM) {
-    throw new HttpError(
-      503,
-      "Password reset email is not configured. Set GMAIL_USER and GMAIL_APP_PASSWORD in .env."
-    );
-  }
-  if (!emailTransporter) {
-    emailTransporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: {
-        user: GMAIL_USER,
-        pass: GMAIL_APP_PASSWORD.replace(/\s/g, "")
-      }
-    });
-  }
-  return emailTransporter;
 }
 
 function sendJson(response, status, data, headers = {}) {
@@ -573,7 +553,9 @@ function createPasswordResetCodeHash(email, code) {
 async function requestPasswordReset(request, response) {
   const body = await readJsonBody(request);
   const email = normalizeEmail(body.email);
-  const transporter = getEmailTransporter();
+  if (!resend) {
+    throw new HttpError(503, "Password reset email is not configured. Set RESEND_API_KEY in the server environment.");
+  }
   const accounts = await supabaseRequest(accountQueryByEmail(email, "email"));
   if (!Array.isArray(accounts) || accounts.length === 0) {
     sendJson(response, 200, { message: PASSWORD_RESET_MESSAGE });
@@ -622,13 +604,18 @@ async function requestPasswordReset(request, response) {
   });
 
   try {
-    await transporter.sendMail({
-      from: SMTP_FROM,
+    const result = await resend.emails.send({
+      from: "onboarding@resend.dev",
       to: email,
-      subject: "Your Northstar password reset code",
-      text: `Your password reset code is ${code}.\n\nEnter this code in Northstar within 30 minutes to reset your password. If you did not request a reset, you can ignore this email.`,
-      html: `<p>Your Northstar password reset code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:8px">${code}</p><p>Enter this code in Northstar within 30 minutes to reset your password.</p><p>If you did not request a reset, you can ignore this email.</p>`
+      subject: "Password Reset Code",
+      html: "<p>Your code is: " + code + "</p>"
     });
+    if (result.error) {
+      const sendError = new Error("Resend API request failed.");
+      sendError.code = result.error.name || "ResendError";
+      sendError.statusCode = result.error.statusCode;
+      throw sendError;
+    }
   } catch (error) {
     console.error(
       `Password reset email delivery failed${error.code ? ` (${error.code})` : ""}.`
@@ -642,7 +629,7 @@ async function requestPasswordReset(request, response) {
     } catch (cleanupError) {
       console.error("Could not remove the unused password reset token:", cleanupError.message);
     }
-    throw new HttpError(502, "Password reset email could not be sent. Check the Gmail SMTP settings.");
+    throw new HttpError(502, "Password reset email could not be sent. Check the Resend API key and sender configuration.");
   }
 
   sendJson(response, 200, { message: PASSWORD_RESET_MESSAGE });
