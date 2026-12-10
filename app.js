@@ -186,7 +186,13 @@ async function submitAuthForm(form, endpoint, payload, pendingText) {
       method: "POST",
       body: JSON.stringify(payload)
     });
-    showDashboard(user);
+    const dashboardUser = endpoint === "/api/signup"
+      ? {
+          ...user,
+          email: user.email || payload.email
+        }
+      : user;
+    showDashboard(dashboardUser);
     showToast(endpoint === "/api/signup" ? "Your account is ready. Welcome to Northstar." : "You’re signed in. Welcome back.");
   } catch (error) {
     showToast(error.message || "Unable to connect. Please try again.", "error");
