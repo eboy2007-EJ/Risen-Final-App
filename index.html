@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0a1128">
+    <meta name="description" content="Your personal account dashboard.">
+    <title>Northstar — Your account, in focus</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="ambient ambient-one" aria-hidden="true"></div>
+    <div class="ambient ambient-two" aria-hidden="true"></div>
+
+    <main id="auth-screen" class="auth-screen">
+      <a class="brand brand-auth" href="/" aria-label="Northstar home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span>northstar<span class="brand-period">.</span></span>
+      </a>
+
+      <section class="auth-card" aria-labelledby="auth-title">
+        <div class="auth-eyebrow"><span class="eyebrow-line"></span> YOUR PERSONAL SPACE</div>
+        <div class="auth-heading">
+          <h1 id="auth-title">Welcome back<span class="accent-period">.</span></h1>
+          <p id="auth-subtitle">A little more focus. A lot more you.</p>
+        </div>
+
+        <div class="auth-tabs" role="tablist" aria-label="Account access">
+          <button class="auth-tab active" id="login-tab" type="button" role="tab" aria-selected="true" aria-controls="login-panel">Sign in</button>
+          <button class="auth-tab" id="signup-tab" type="button" role="tab" aria-selected="false" aria-controls="signup-panel">Create account</button>
+        </div>
+
+        <form id="login-panel" class="auth-form" role="tabpanel" aria-labelledby="login-tab">
+          <label class="field-label" for="login-email">Email address</label>
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"></rect><path d="m4.5 7 7.5 6 7.5-6"></path></svg>
+            <input id="login-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+          </div>
+
+          <div class="label-row">
+            <label class="field-label" for="login-password">Password</label>
+            <button type="button" class="text-button" id="forgot-password">Forgot password?</button>
+          </div>
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"></path></svg>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+          </div>
+          <div class="form-options">
+            <label class="check-label"><input id="show-password" type="checkbox" data-password-toggle="login-password"><span class="custom-check"></span>Show password</label>
+            <label class="check-label"><input id="remember-me" name="rememberMe" type="checkbox"><span class="custom-check"></span>Remember me</label>
+          </div>
+          <button class="button button-primary auth-submit" type="submit"><span>Sign in</span><span class="button-arrow" aria-hidden="true">→</span></button>
+        </form>
+
+        <form id="signup-panel" class="auth-form hidden" role="tabpanel" aria-labelledby="signup-tab">
+          <label class="field-label" for="signup-name">Your name</label>
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>
+            <input id="signup-name" name="name" type="text" autocomplete="name" placeholder="How should we call you?" required>
+          </div>
+          <label class="field-label" for="signup-email">Email address</label>
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"></rect><path d="m4.5 7 7.5 6 7.5-6"></path></svg>
+            <input id="signup-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+          </div>
+          <label class="field-label" for="signup-matric">Matric number</label>
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="3"></rect><path d="M8 8h8M8 12h8m-8 4h4"></path></svg>
+            <input id="signup-matric" name="matric" type="text" autocomplete="off" maxlength="25" placeholder="Your matric number" required>
+          </div>
+          <label class="field-label" for="signup-password">Create password</label>
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"></path></svg>
+            <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required>
+          </div>
+          <label class="check-label show-signup-password"><input type="checkbox" data-password-toggle="signup-password"><span class="custom-check"></span>Show password</label>
+          <button class="button button-primary auth-submit" type="submit"><span>Create your account</span><span class="button-arrow" aria-hidden="true">→</span></button>
+        </form>
+
+        <div class="auth-divider"><span></span><small>OR CONTINUE WITH</small><span></span></div>
+        <button class="button button-google" id="google-signin" type="button">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"></path><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94a11.05 11.05 0 0 1-4.8 7.27l7.73 5.99c4.51-4.17 7.11-10.31 7.11-17.73Z"></path><path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1 0-9.18l-7.98-6.19a23.93 23.93 0 0 0 0 21.56l7.98-6.19Z"></path><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.73l-7.73-5.99c-2.14 1.44-4.89 2.3-8.17 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"></path></svg>
+          Sign in with Google
+        </button>
+        <p class="auth-footnote">By continuing, you agree to our <a href="#privacy" data-tab-link="privacy">Privacy Policy</a>.</p>
+
+        <form id="reset-form" class="reset-panel hidden">
+          <button class="back-link" type="button" id="back-to-login">← Back to sign in</button>
+          <h2>Reset your password</h2>
+          <p>Enter your account email and we’ll send you a reset link.</p>
+          <label class="field-label" for="reset-email">Email address</label>
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"></rect><path d="m4.5 7 7.5 6 7.5-6"></path></svg>
+            <input id="reset-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+          </div>
+          <button class="button button-primary auth-submit" type="submit"><span>Send reset link</span><span class="button-arrow" aria-hidden="true">→</span></button>
+        </form>
+      </section>
+      <p class="auth-legal">© <span id="current-year"></span> Northstar. Built for your next chapter.</p>
+    </main>
+
+    <div id="dashboard-box" class="hidden">
+      <div class="app-shell">
+        <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+          <a class="brand sidebar-brand" href="#" aria-label="Northstar home" data-tab-link="home">
+            <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+            <span>northstar<span class="brand-period">.</span></span>
+          </a>
+          <div class="sidebar-caption">WORKSPACE</div>
+          <nav class="side-nav">
+            <button class="nav-link active" type="button" data-tab="home"><span class="nav-icon">⌂</span>Home</button>
+            <button class="nav-link" type="button" data-tab="info"><span class="nav-icon">◉</span>Personal info</button>
+            <div class="nav-divider"></div>
+            <button class="nav-link" type="button" data-tab="preferences"><span class="nav-icon">⚙</span>Preferences</button>
+            <button class="nav-link" type="button" data-tab="privacy"><span class="nav-icon">◇</span>Privacy</button>
+          </nav>
+          <div class="sidebar-bottom">
+            <div class="sidebar-help"><span class="help-icon">✳</span><div><strong>Need a hand?</strong><small>We're here for you.</small></div><span class="help-arrow">↗</span></div>
+            <button class="nav-link logout-link" id="logout-button" type="button"><span class="nav-icon">↪</span>Log out</button>
+            <div class="sidebar-version">NORTHSTAR · YOUR SPACE</div>
+          </div>
+        </aside>
+        <button class="sidebar-backdrop" id="sidebar-backdrop" type="button" aria-label="Close navigation"></button>
+
+        <div class="main-column">
+          <header class="topbar">
+            <button class="menu-button" id="menu-button" type="button" aria-label="Open navigation" aria-expanded="false"><span></span><span></span></button>
+            <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="current-section">Home</strong></div>
+            <div class="topbar-right">
+              <span class="status-indicator"><i></i> All systems normal</span>
+              <button class="top-avatar" id="top-avatar" type="button" data-tab-link="info" aria-label="Open profile">N</button>
+            </div>
+          </header>
+
+          <main class="dashboard-content">
+            <section class="profile-header">
+              <div class="profile-avatar" id="profile-avatar">N<span class="avatar-online"></span></div>
+              <div class="profile-heading">
+                <span class="section-kicker">YOUR ACCOUNT</span>
+                <h1>Good to see you, <span id="profile-name">there</span><span class="accent-period">.</span></h1>
+                <p id="profile-email">Your personal space is ready when you are.</p>
+              </div>
+              <button class="button button-quiet profile-edit-button" type="button" data-tab-link="info"><span>View profile</span><span aria-hidden="true">↗</span></button>
+            </section>
+
+            <section id="tab-home" class="tab-panel active" aria-labelledby="home-title">
+              <div class="section-heading">
+                <div><span class="section-kicker">OVERVIEW</span><h2 id="home-title">Your dashboard</h2><p>A clear view of what matters.</p></div>
+                <div class="date-chip"><span class="date-dot"></span><span id="today-label">Today</span></div>
+              </div>
+              <div class="metric-grid">
+                <article class="metric-card account-card">
+                  <div class="metric-top"><span class="metric-icon green-icon">✓</span><span class="metric-label">ACCOUNT STATUS</span><span class="metric-menu">···</span></div>
+                  <div class="metric-main"><strong>Active</strong><span class="pill pill-green"><i></i> In good standing</span></div>
+                  <div class="metric-foot">Your account is secure and up to date.</div>
+                  <div class="card-glow"></div>
+                </article>
+                <article class="metric-card score-card">
+                  <div class="metric-top"><span class="metric-icon blue-icon">✧</span><span class="metric-label">SECURITY SCORE</span><span class="score-change">↗ 12%</span></div>
+                  <div class="score-main"><strong>84</strong><span>/ 100</span><div class="score-ring"><span>84</span></div></div>
+                  <div class="metric-foot">Nice work. A few steps can make it even better.</div>
+                  <div class="score-progress"><span></span></div>
+                </article>
+                <article class="metric-card activity-card">
+                  <div class="metric-top"><span class="metric-icon purple-icon">↗</span><span class="metric-label">RECENT ACTIVITY</span><button class="subtle-link" type="button" data-tab-link="privacy">View all <span>→</span></button></div>
+                  <div class="activity-row"><span class="activity-symbol">⌕</span><div><strong>Signed in successfully</strong><small>Just now · This device</small></div><span class="activity-check">✓</span></div>
+                  <div class="activity-row"><span class="activity-symbol">◇</span><div><strong>Account created</strong><small>Your Northstar journey began</small></div><span class="activity-check">✓</span></div>
+                </article>
+              </div>
+              <div class="content-grid">
+                <section class="quick-actions-card">
+                  <div class="card-heading"><div><span class="section-kicker">MAKE IT YOURS</span><h3>Quick actions</h3></div><span class="sparkle">✳</span></div>
+                  <div class="quick-action-list">
+                    <button class="quick-action" type="button" data-action="edit-profile"><span class="quick-icon icon-blue">✎</span><span class="quick-copy"><strong>Edit profile</strong><small>Update your personal details</small></span><span class="quick-chevron">→</span></button>
+                    <button class="quick-action" type="button" data-action="change-password"><span class="quick-icon icon-purple">⌑</span><span class="quick-copy"><strong>Change password</strong><small>Keep your account protected</small></span><span class="quick-chevron">→</span></button>
+                    <button class="quick-action" type="button" data-action="manage-devices"><span class="quick-icon icon-green">▣</span><span class="quick-copy"><strong>Manage devices</strong><small>Review your signed-in devices</small></span><span class="quick-chevron">→</span></button>
+                  </div>
+                </section>
+                <section class="welcome-card">
+                  <div class="welcome-orbit orbit-one"></div><div class="welcome-orbit orbit-two"></div>
+                  <div class="welcome-content"><span class="welcome-label"><i></i> A MOMENT FOR YOU</span><h3>Small steps.<br>Brighter days.</h3><p>Your profile is the first step to making this space feel like yours.</p><button class="welcome-link" type="button" data-tab-link="info">Complete your profile <span>→</span></button></div>
+                  <div class="welcome-star">✦</div>
+                </section>
+              </div>
+              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Northstar</span></footer>
+            </section>
+
+            <section id="tab-info" class="tab-panel hidden" aria-labelledby="info-title">
+              <div class="section-heading"><div><span class="section-kicker">YOUR DETAILS</span><h2 id="info-title">Personal information</h2><p>Keep your profile current and make this space yours.</p></div></div>
+              <form id="profile-form" class="profile-form">
+                <div class="form-section-title"><span class="form-section-icon">✧</span><div><strong>Basic details</strong><small>Only you can see your personal information.</small></div></div>
+                <div class="profile-form-grid">
+                  <div class="form-field"><label for="profile-full-name">Full name</label><input id="profile-full-name" name="name" autocomplete="name" placeholder="Your full name" required></div>
+                  <div class="form-field"><label for="profile-sex">Sex</label><select id="profile-sex" name="sex"><option value="">Select an option</option><option>Female</option><option>Male</option><option>Other</option><option>Prefer not to say</option></select></div>
+                  <div class="form-field"><label for="profile-lga">Local government area <span class="optional">(optional)</span></label><input id="profile-lga" name="lga" placeholder="e.g. Ikeja"></div>
+                  <div class="form-field"><label for="profile-state">State of origin <span class="optional">(optional)</span></label><input id="profile-state" name="stateOfOrigin" placeholder="e.g. Lagos"></div>
+                  <div class="form-field"><label for="profile-dob">Date of birth <span class="optional">(optional)</span></label><input id="profile-dob" name="dateOfBirth" type="date" autocomplete="bday"></div>
+                  <div class="form-field"><label for="profile-email-display">Email address</label><input id="profile-email-display" type="email" disabled aria-describedby="email-note"><small id="email-note" class="field-hint">Email is linked to your account.</small></div>
+                </div>
+                <div class="form-section-title upload-title"><span class="form-section-icon">▧</span><div><strong>Passport photograph</strong><small>A clear, recent photo helps identify your profile.</small></div></div>
+                <label class="upload-box" id="upload-box" for="passport-file">
+                  <input id="passport-file" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/bmp,image/avif">
+                  <span class="upload-preview hidden" id="upload-preview"></span>
+                  <span class="upload-icon">↑</span><strong>Drop your photo here, or <span>browse</span></strong><small>JPG, PNG, GIF or WEBP · Max 10 MB</small>
+                  <span class="upload-file-name" id="upload-file-name"></span>
+                </label>
+                <div class="form-actions"><span class="save-hint">Your details are stored securely.</span><button class="button button-primary save-profile-button" type="submit">Save changes <span>→</span></button></div>
+              </form>
+              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Northstar</span></footer>
+            </section>
+
+            <section id="tab-preferences" class="tab-panel hidden" aria-labelledby="preferences-title">
+              <div class="section-heading"><div><span class="section-kicker">YOUR EXPERIENCE</span><h2 id="preferences-title">Preferences</h2><p>Make Northstar work the way you do.</p></div></div>
+              <div class="settings-card">
+                <div class="settings-row"><div class="settings-icon">◐</div><div class="settings-copy"><strong>Appearance</strong><small>Choose the look that feels right for you.</small></div><span class="settings-value">Dark <span>⌄</span></span></div>
+                <div class="settings-row"><div class="settings-icon">◷</div><div class="settings-copy"><strong>Time zone</strong><small>Used to display dates and activity.</small></div><span class="settings-value">Africa / Lagos <span>⌄</span></span></div>
+                <div class="settings-row"><div class="settings-icon">✉</div><div class="settings-copy"><strong>Email updates</strong><small>Occasional updates about your account.</small></div><label class="toggle-control"><input type="checkbox" checked aria-label="Email updates"><span></span></label></div>
+                <div class="settings-row"><div class="settings-icon">✧</div><div class="settings-copy"><strong>Product tips</strong><small>Helpful ideas for getting the most out of Northstar.</small></div><label class="toggle-control"><input type="checkbox" aria-label="Product tips"><span></span></label></div>
+              </div>
+              <div class="settings-note"><span>✦</span><p>Your preferences are saved on this device. More ways to personalize your account are coming soon.</p></div>
+              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Northstar</span></footer>
+            </section>
+
+            <section id="tab-privacy" class="tab-panel hidden" aria-labelledby="privacy-title">
+              <div class="section-heading"><div><span class="section-kicker">YOUR PEACE OF MIND</span><h2 id="privacy-title">Privacy &amp; security</h2><p>You’re in control of your information.</p></div></div>
+              <div class="privacy-hero"><div class="privacy-shield">◇</div><div><span class="section-kicker">YOUR ACCOUNT IS PROTECTED</span><h3>Privacy comes first.</h3><p>Your information is private and is only used to support your account.</p></div><span class="privacy-check">✓</span></div>
+              <div class="settings-card privacy-settings">
+                <div class="settings-row"><div class="settings-icon">⌑</div><div class="settings-copy"><strong>Password</strong><small>Change your password to keep your account safe.</small></div><button class="outline-button" type="button" data-action="change-password">Update password <span>→</span></button></div>
+                <div class="settings-row"><div class="settings-icon">▣</div><div class="settings-copy"><strong>Active sessions</strong><small>Review and manage devices signed in to your account.</small></div><button class="outline-button" type="button" data-action="manage-devices">Manage devices <span>→</span></button></div>
+                <div class="settings-row"><div class="settings-icon">◉</div><div class="settings-copy"><strong>Personal data</strong><small>View and update the details connected to your account.</small></div><button class="outline-button" type="button" data-tab-link="info">View profile <span>→</span></button></div>
+              </div>
+              <div class="privacy-footnote"><span>ⓘ</span> For account assistance, please contact your administrator.</div>
+              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Northstar</span></footer>
+            </section>
+          </main>
+        </div>
+      </div>
+    </div>
+    <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+  </body>
+</html>
