@@ -1,6 +1,8 @@
 const authScreen = document.querySelector("#auth-screen");
 const dashboard = document.querySelector("#dashboard-box");
 const loginForm = document.querySelector("#login-panel");
+const loginEmailInput = document.querySelector("#login-email");
+const loginPasswordInput = document.querySelector("#login-password");
 const signupForm = document.querySelector("#signup-panel");
 const signupEmailInput = document.querySelector("#signup-email");
 const signupPasswordInput = document.querySelector("#signup-password");
@@ -15,6 +17,8 @@ let currentUser = null;
 let toastTimer;
 let signupLoginMode = false;
 let existingSignupEmail = "";
+let autofillLoginAllowed = false;
+let autofillLoginSubmitted = false;
 
 document.querySelector("#current-year").textContent = new Date().getFullYear();
 document.querySelectorAll(".footer-year").forEach((year) => {
@@ -56,7 +60,9 @@ async function requestJson(url, options = {}) {
     throw new Error("The server returned an unreadable response. Please try again.");
   }
   if (!response.ok) {
-    throw new Error(data.message || `Request failed (${response.status}). Please try again.`);
+    const error = new Error(data.message || `Request failed (${response.status}). Please try again.`);
+    error.status = response.status;
+    throw error;
   }
   return data;
 }
@@ -79,6 +85,7 @@ function setBusy(form, busy, pendingText) {
 function setSignupLoginMode(enabled, email = "") {
   signupLoginMode = enabled;
   existingSignupEmail = enabled ? email.trim().toLowerCase() : "";
+  signupEmailInput.autocomplete = enabled ? "username" : "email";
   signupExistingMessage.classList.toggle("hidden", !enabled);
   signupSubmitLabel.textContent = enabled ? "Login" : "Create your account";
   signupPasswordInput.autocomplete = enabled ? "current-password" : "new-password";
@@ -154,6 +161,23 @@ function showDashboard(user) {
   }
   switchTab("home");
   loadProfile();
+}
+
+async function restoreSession() {
+  try {
+    const session = await requestJson("/api/me");
+    showDashboard({
+      ...session,
+      email: session.email || session.matric || ""
+    });
+  } catch (error) {
+    if (error.status === 401) {
+      autofillLoginAllowed = true;
+    } else {
+      showToast(error.message || "Unable to check your sign-in session.", "error");
+    }
+  }
+  if (autofillLoginAllowed) scheduleAutofilledLogin();
 }
 
 function switchTab(tabName) {
@@ -259,6 +283,37 @@ loginForm.addEventListener("submit", (event) => {
     password: formData.get("password"),
     rememberMe: document.querySelector("#remember-me").checked
   }, "Signing in…");
+});
+
+function isBrowserAutofilled(input) {
+  for (const selector of [":autofill", ":-webkit-autofill"]) {
+    try {
+      if (input.matches(selector)) return true;
+    } catch {
+      continue;
+    }
+  }
+  return false;
+}
+
+function scheduleAutofilledLogin() {
+  window.requestAnimationFrame(() => {
+    if (!autofillLoginAllowed || authScreen.classList.contains("hidden") || loginForm.classList.contains("hidden")) return;
+    const autofilled = isBrowserAutofilled(loginEmailInput) && isBrowserAutofilled(loginPasswordInput);
+    if (!autofilled) {
+      autofillLoginSubmitted = false;
+      return;
+    }
+    if (autofillLoginSubmitted || !loginEmailInput.value.trim() || !loginPasswordInput.value) return;
+    autofillLoginSubmitted = true;
+    loginForm.requestSubmit();
+  });
+}
+
+[loginEmailInput, loginPasswordInput].forEach((input) => {
+  ["focus", "input", "change"].forEach((eventName) => {
+    input.addEventListener(eventName, scheduleAutofilledLogin);
+  });
 });
 
 signupForm.addEventListener("submit", (event) => {
@@ -403,6 +458,8 @@ document.querySelector("#view-live-demo").addEventListener("click", () => {
 });
 
 document.querySelector("#logout-button").addEventListener("click", () => {
+  autofillLoginAllowed = true;
+  autofillLoginSubmitted = false;
   dashboard.classList.add("hidden");
   authScreen.classList.remove("hidden");
   currentUser = null;
@@ -413,6 +470,8 @@ document.querySelector("#logout-button").addEventListener("click", () => {
   switchAuthMode("login");
   showToast("Signed out of this view. Your server session remains active until it expires.", "error");
 });
+
+document.addEventListener("DOMContentLoaded", restoreSession);
 
 document.querySelector("#profile-form").addEventListener("submit", async (event) => {
   event.preventDefault();
