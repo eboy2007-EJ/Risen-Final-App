@@ -310,6 +310,52 @@ function scheduleAutofilledLogin() {
   });
 }
 
+async function downloadAccountData(button) {
+  button.disabled = true;
+  try {
+    const data = await requestJson("/api/export-data");
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+      type: "application/json"
+    });
+    const downloadUrl = URL.createObjectURL(blob);
+    const downloadLink = document.createElement("a");
+    downloadLink.href = downloadUrl;
+    downloadLink.download = "account-data.json";
+    document.body.append(downloadLink);
+    downloadLink.click();
+    downloadLink.remove();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    showToast("Your data archive has been downloaded.");
+  } catch (error) {
+    showToast(error.message || "Could not download your data archive.", "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function deleteCurrentAccount(button) {
+  const confirmed = window.confirm("WARNING: Are you sure you want to permanently delete your account? This cannot be undone.");
+  if (!confirmed) return;
+
+  button.disabled = true;
+  try {
+    await requestJson("/api/delete-account", { method: "DELETE" });
+    dashboard.classList.add("hidden");
+    authScreen.classList.remove("hidden");
+    currentUser = null;
+    loginForm.reset();
+    signupForm.reset();
+    resetForm.reset();
+    confirmResetForm.reset();
+    switchAuthMode("login");
+    showToast("Account deleted.");
+  } catch (error) {
+    showToast(error.message || "Could not delete your account.", "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 [loginEmailInput, loginPasswordInput].forEach((input) => {
   ["focus", "input", "change"].forEach((eventName) => {
     input.addEventListener(eventName, scheduleAutofilledLogin);
@@ -442,10 +488,10 @@ document.querySelectorAll("[data-action]").forEach((button) => {
         showToast("Device management isn’t available from this account yet.", "error");
         break;
       case "request-data-archive":
-        showToast("UI Preview: Backend integration required for this action.", "success");
+        void downloadAccountData(button);
         break;
       case "delete-account":
-        showToast("UI Preview: Backend integration required for this action.", "error");
+        void deleteCurrentAccount(button);
         break;
       default:
         showToast("That action isn’t available yet.", "error");

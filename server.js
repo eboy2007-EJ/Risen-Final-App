@@ -386,6 +386,11 @@ async function createSessionCookie(matric, name, rememberMe) {
   return `session=${sessionId}; HttpOnly; SameSite=Lax; Path=/${cookieMaxAge}${secure}`;
 }
 
+function clearSessionCookie() {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`;
+}
+
 async function checkAccount(request, response) {
   const body = await readJsonBody(request);
   const email = normalizeEmail(body.email);
@@ -773,6 +778,92 @@ async function getProfile(request, response) {
   });
 }
 
+async function exportAccountData(request, response) {
+  const session = await getCurrentSession(request);
+  if (!session) {
+    sendJson(response, 401, { message: "Please log in to export your data." });
+    return;
+  }
+
+  const results = await supabaseRequest(accountQueryByMatric(
+    session.matric,
+    "email,matric,name,sex,lga,state_of_origin,date_of_birth,created_at"
+  ));
+  const account = Array.isArray(results) ? results[0] : null;
+  if (!account) {
+    sendJson(response, 404, { message: "Account details could not be found." });
+    return;
+  }
+
+  sendJson(response, 200, {
+    exportedAt: new Date().toISOString(),
+    account: {
+      email: account.email,
+      matric: account.matric,
+      name: account.name,
+      sex: account.sex || "",
+      lga: account.lga || "",
+      stateOfOrigin: account.state_of_origin || "",
+      dateOfBirth: account.date_of_birth || "",
+      createdAt: account.created_at
+    }
+  }, {
+    "Content-Disposition": 'attachment; filename="account-data.json"'
+  });
+}
+
+async function deleteAccount(request, response) {
+  const session = await getCurrentSession(request);
+  if (!session) {
+    sendJson(response, 401, { message: "Please log in to delete your account." });
+    return;
+  }
+
+  const escapedMatric = session.matric.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const accountQuery = new URLSearchParams({
+    matric: `eq."${escapedMatric}"`,
+    select: "matric"
+  });
+  const deletedAccounts = await supabaseRequest(`accounts?${accountQuery}`, {
+    method: "DELETE",
+    prefer: "return=representation"
+  });
+  if (!Array.isArray(deletedAccounts)) {
+    throw new HttpError(502, "Account deletion could not be confirmed.");
+  }
+
+  const sessionQuery = new URLSearchParams({
+    matric: `eq."${escapedMatric}"`
+  });
+  try {
+    await supabaseRequest(`sessions?${sessionQuery}`, {
+      method: "DELETE",
+      prefer: "return=minimal"
+    });
+  } catch (error) {
+    if (!(error instanceof HttpError) && !(error instanceof SupabaseError)) {
+      throw error;
+    }
+    sendJson(response, 503, {
+      message: "Account deletion completed, but active sessions could not be confirmed. Please contact support."
+    }, {
+      "Set-Cookie": clearSessionCookie()
+    });
+    return;
+  }
+
+  if (deletedAccounts.length !== 1) {
+    sendJson(response, 404, { message: "Account details could not be found." }, {
+      "Set-Cookie": clearSessionCookie()
+    });
+    return;
+  }
+
+  sendJson(response, 200, { message: "Account deleted." }, {
+    "Set-Cookie": clearSessionCookie()
+  });
+}
+
 async function saveProfile(request, response) {
   const session = await getCurrentSession(request);
   if (!session) {
@@ -937,6 +1028,14 @@ const server = http.createServer(async (request, response) => {
       await uploadPassportImage(request, response);
       return;
     }
+    if (pathname === "/api/export-data" && request.method === "GET") {
+      await exportAccountData(request, response);
+      return;
+    }
+    if (pathname === "/api/delete-account" && request.method === "DELETE") {
+      await deleteAccount(request, response);
+      return;
+    }
     if (pathname === "/api/me" && request.method === "GET") {
       const session = await getCurrentSession(request);
       if (!session) {
@@ -954,7 +1053,9 @@ const server = http.createServer(async (request, response) => {
       await serveStatic(pathname, response);
       return;
     }
-    sendJson(response, 405, { message: "Method not allowed." }, { Allow: "GET, POST" });
+    sendJson(response, 405, { message: "Method not allowed." }, {
+      Allow: "GET, POST, PATCH, PUT, DELETE"
+    });
   } catch (error) {
     if (response.destroyed) {
       return;
