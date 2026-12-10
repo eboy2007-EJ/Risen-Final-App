@@ -10,15 +10,20 @@ const signupExistingMessage = document.querySelector("#signup-existing-message")
 const signupSubmitLabel = document.querySelector("#signup-submit-label");
 const profileFirstName = document.querySelector("#profile-first-name");
 const profileLastName = document.querySelector("#profile-last-name");
+const profileEmailInput = document.querySelector("#profile-email-display");
 const profileJobTitle = document.querySelector("#profile-job-title");
 const profileTimezone = document.querySelector("#profile-timezone");
 const resetForm = document.querySelector("#reset-form");
 const confirmResetForm = document.querySelector("#confirm-reset-form");
 const toastRegion = document.querySelector("#toast-region");
+const deleteModal = document.querySelector("#delete-modal");
+const deleteModalCancel = document.querySelector("#delete-modal-cancel");
+const deleteModalConfirm = document.querySelector("#delete-modal-confirm");
 const sidebar = document.querySelector("#sidebar");
 const sidebarBackdrop = document.querySelector("#sidebar-backdrop");
 let currentUser = null;
 let toastTimer;
+let deleteModalTrigger = null;
 let signupLoginMode = false;
 let existingSignupEmail = "";
 let autofillLoginAllowed = false;
@@ -180,12 +185,14 @@ function showDashboard(user) {
   authScreen.classList.add("hidden");
   dashboard.classList.remove("hidden");
   const name = user.name || "there";
-  document.querySelector("#profile-email").textContent = user.email || "Your personal space is ready when you are.";
+  const profileEmail = document.querySelector("#profile-email");
+  profileEmail.textContent = user.email || "";
+  profileEmail.classList.toggle("hidden", !user.email);
   updateProfileNameDisplay(name);
   const { firstName, lastName } = splitProfileName(user.name || "");
   profileFirstName.value = firstName;
   profileLastName.value = lastName;
-  document.querySelector("#profile-email-display").value = user.email || "";
+  profileEmailInput.value = user.email || "";
   switchTab("home");
   loadProfile();
 }
@@ -195,7 +202,7 @@ async function restoreSession() {
     const session = await requestJson("/api/me");
     showDashboard({
       ...session,
-      email: session.email || session.matric || ""
+      email: session.email || ""
     });
   } catch (error) {
     if (error.status === 401) {
@@ -240,6 +247,18 @@ async function loadProfile() {
     profileFirstName.value = firstName;
     profileLastName.value = lastName;
     updateProfileNameDisplay(name);
+    if (!currentUser.email) {
+      const archive = await requestJson("/api/export-data");
+      const email = archive.account?.email;
+      if (typeof email !== "string" || !email) {
+        throw new Error("Your account email could not be loaded.");
+      }
+      currentUser = { ...currentUser, email };
+      profileEmailInput.value = email;
+      const profileEmail = document.querySelector("#profile-email");
+      profileEmail.textContent = email;
+      profileEmail.classList.remove("hidden");
+    }
     const preferences = loadLocalProfilePreferences(currentUser.email);
     profileJobTitle.value = typeof preferences.jobTitle === "string" ? preferences.jobTitle : "";
     if (
@@ -367,13 +386,26 @@ async function downloadAccountData(button) {
   }
 }
 
-async function deleteCurrentAccount(button) {
-  const confirmed = window.confirm("WARNING: Are you sure you want to permanently delete your account? This cannot be undone.");
-  if (!confirmed) return;
+function openDeleteModal(trigger) {
+  deleteModalTrigger = trigger;
+  deleteModal.classList.remove("hidden");
+  deleteModal.setAttribute("aria-hidden", "false");
+  deleteModalCancel.focus();
+}
 
+function closeDeleteModal(restoreFocus = true) {
+  deleteModal.classList.add("hidden");
+  deleteModal.setAttribute("aria-hidden", "true");
+  if (restoreFocus && deleteModalTrigger) deleteModalTrigger.focus();
+  deleteModalTrigger = null;
+}
+
+async function deleteCurrentAccount(button) {
   button.disabled = true;
+  button.textContent = "Deleting…";
   try {
     await requestJson("/api/delete-account", { method: "DELETE" });
+    closeDeleteModal(false);
     dashboard.classList.add("hidden");
     authScreen.classList.remove("hidden");
     currentUser = null;
@@ -387,6 +419,7 @@ async function deleteCurrentAccount(button) {
     showToast(error.message || "Could not delete your account.", "error");
   } finally {
     button.disabled = false;
+    button.textContent = "Delete Account";
   }
 }
 
@@ -502,7 +535,33 @@ document.querySelector("#menu-button").addEventListener("click", () => {
 });
 sidebarBackdrop.addEventListener("click", closeSidebar);
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeSidebar();
+  if (deleteModal.classList.contains("hidden")) {
+    if (event.key === "Escape") closeSidebar();
+    return;
+  }
+  if (event.key === "Escape") {
+    closeDeleteModal();
+    return;
+  }
+  if (event.key === "Tab") {
+    const focusable = [deleteModalCancel, deleteModalConfirm];
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+});
+deleteModalCancel.addEventListener("click", closeDeleteModal);
+deleteModal.addEventListener("click", (event) => {
+  if (event.target.matches("[data-delete-modal-dismiss]")) closeDeleteModal();
+});
+deleteModalConfirm.addEventListener("click", () => {
+  void deleteCurrentAccount(deleteModalConfirm);
 });
 
 document.querySelectorAll("[data-action]").forEach((button) => {
@@ -525,7 +584,7 @@ document.querySelectorAll("[data-action]").forEach((button) => {
         void downloadAccountData(button);
         break;
       case "delete-account":
-        void deleteCurrentAccount(button);
+        openDeleteModal(button);
         break;
       default:
         showToast("That action isn’t available yet.", "error");
@@ -559,6 +618,10 @@ document.querySelector("#profile-form").addEventListener("submit", async (event)
   const submitButton = form.querySelector('button[type="submit"]');
   submitButton.disabled = true;
   try {
+    if (profileEmailInput.value.trim().toLowerCase() !== (currentUser.email || "").toLowerCase()) {
+      showToast("Email changes require verification and cannot be changed from this form.", "error");
+      return;
+    }
     const name = [profileFirstName.value.trim(), profileLastName.value.trim()]
       .filter(Boolean)
       .join(" ");

@@ -215,7 +215,7 @@
                 <div class="profile-form-grid">
                   <div class="form-field"><label for="profile-first-name">First Name</label><input id="profile-first-name" name="firstName" autocomplete="given-name" placeholder="Your first name" required></div>
                   <div class="form-field"><label for="profile-last-name">Last Name</label><input id="profile-last-name" name="lastName" autocomplete="family-name" placeholder="Your last name"></div>
-                  <div class="form-field"><label for="profile-email-display">Email address</label><input id="profile-email-display" type="email" disabled readonly aria-describedby="email-note"><small id="email-note" class="field-hint">Email is linked to your account.</small></div>
+                  <div class="form-field"><label for="profile-email-display">Email address</label><input id="profile-email-display" type="email" autocomplete="username" aria-describedby="email-note" required><small id="email-note" class="field-hint">Email changes require verification.</small></div>
                   <div class="form-field"><label for="profile-job-title">Job Title / Role</label><input id="profile-job-title" name="jobTitle" autocomplete="organization-title" placeholder="e.g. Software Engineer, Student"></div>
                   <div class="form-field"><label for="profile-timezone">Timezone</label><select id="profile-timezone" name="timezone"><option value="UTC">UTC</option><option value="America/New_York">EST (Eastern Time)</option><option value="GMT">GMT (Greenwich Mean Time)</option><option value="Africa/Lagos">WAT (West Africa Time)</option><option value="America/Los_Angeles">PST (Pacific Time)</option><option value="Europe/Paris">CET (Central European Time)</option><option value="Asia/Kolkata">IST (India Standard Time)</option><option value="Asia/Tokyo">JST (Japan Standard Time)</option></select></div>
                 </div>
@@ -299,6 +299,18 @@
           </main>
         </div>
       </div>
+    </div>
+    <div id="delete-modal" class="delete-modal hidden" role="alertdialog" aria-modal="true" aria-labelledby="delete-modal-title" aria-describedby="delete-modal-description" aria-hidden="true">
+      <div class="delete-modal-backdrop" data-delete-modal-dismiss></div>
+      <section class="delete-modal-card">
+        <div class="delete-modal-icon" aria-hidden="true">!</div>
+        <h2 id="delete-modal-title">Permanently Delete Account?</h2>
+        <p id="delete-modal-description">This action cannot be undone. All your data will be permanently erased.</p>
+        <div class="delete-modal-actions">
+          <button id="delete-modal-cancel" class="delete-modal-cancel" type="button">Cancel</button>
+          <button id="delete-modal-confirm" class="delete-modal-confirm" type="button">Delete Account</button>
+        </div>
+      </section>
     </div>
     <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
   </body>

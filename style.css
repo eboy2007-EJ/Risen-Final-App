@@ -322,6 +322,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .danger-button { min-height: 34px; margin-top: 13px; padding: 0 11px; border: 1px solid rgba(247, 105, 121, .36); border-radius: 6px; background: rgba(177, 52, 72, .2); color: #ff9aa6; cursor: pointer; font-size: 9px; font-weight: 600; transition: background .18s, border-color .18s; }
 .danger-button:hover { border-color: rgba(255, 126, 141, .65); background: rgba(190, 54, 75, .32); }
 
+.delete-modal { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 20px; }
+.delete-modal-backdrop { position: absolute; inset: 0; background: rgba(3, 8, 20, .78); backdrop-filter: blur(7px); animation: modal-backdrop-in .18s ease both; }
+.delete-modal-card { position: relative; width: min(100%, 410px); padding: 31px; border: 1px solid rgba(145, 169, 220, .18); border-radius: 15px; background: linear-gradient(145deg, #122449, #0d1b3e); box-shadow: 0 28px 90px rgba(0, 0, 0, .56), inset 0 1px rgba(255, 255, 255, .035); text-align: center; animation: modal-card-in .2s ease both; }
+.delete-modal-icon { display: grid; width: 52px; height: 52px; margin: 0 auto 17px; place-items: center; border: 1px solid rgba(255, 105, 121, .58); border-radius: 50%; background: rgba(174, 42, 63, .14); color: #ff7786; box-shadow: 0 0 25px rgba(224, 61, 82, .13); font-size: 25px; font-weight: 700; }
+.delete-modal-card h2 { margin: 0; color: #ff8995; font-family: var(--font-display); font-size: 19px; font-weight: 700; letter-spacing: -.45px; }
+.delete-modal-card p { margin: 11px 0 24px; color: #a4b1cc; font-size: 11px; line-height: 1.65; }
+.delete-modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.delete-modal-actions button { min-height: 41px; border-radius: 7px; cursor: pointer; font-size: 11px; font-weight: 600; transition: background .18s, border-color .18s, transform .18s; }
+.delete-modal-cancel { border: 1px solid rgba(145, 169, 220, .2); background: rgba(120, 139, 173, .12); color: #d3dced; }
+.delete-modal-cancel:hover { background: rgba(136, 155, 190, .2); }
+.delete-modal-confirm { border: 1px solid rgba(255, 115, 131, .45); background: linear-gradient(110deg, #b83c50, #d84c5f); color: #fff5f5; box-shadow: 0 5px 16px rgba(188, 54, 74, .2); }
+.delete-modal-confirm:hover { background: linear-gradient(110deg, #ca465b, #ed5b6d); }
+.delete-modal-actions button:disabled { cursor: wait; opacity: .7; }
+@keyframes modal-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modal-card-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
 .sidebar-backdrop { display: none; }
 .toast-region { position: fixed; z-index: 50; right: 24px; bottom: 24px; display: flex; flex-direction: column; gap: 9px; }
 .toast { display: flex; min-width: 265px; max-width: min(390px, calc(100vw - 32px)); align-items: flex-start; gap: 10px; padding: 13px 15px; border: 1px solid rgba(139, 165, 218, .2); border-radius: 9px; background: #132448; box-shadow: 0 12px 34px rgba(0,0,0,.35); color: #dae5fa; animation: toast-in .22s ease both; font-size: 11px; }
@@ -399,6 +415,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .settings-value { gap: 7px; padding: 7px; font-size: 8px; }
   .outline-button { gap: 5px; padding: 7px; font-size: 8px; }
   .privacy-hero { gap: 11px; padding: 15px 12px; }
+  .delete-modal-card { padding: 25px 20px; }
+  .delete-modal-card h2 { font-size: 17px; }
   .privacy-shield { width: 39px; height: 39px; flex-basis: 39px; border-radius: 11px; font-size: 19px; }
   .privacy-hero h3 { font-size: 15px; }
   .privacy-hero p { max-width: 235px; line-height: 1.5; }
