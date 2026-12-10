@@ -1,0 +1,981 @@
+require("dotenv").config();
+const http = require("node:http");
+const path = require("node:path");
+const {
+  createHash,
+  randomBytes,
+  scrypt,
+  timingSafeEqual
+} = require("node:crypto");
+const { readFile } = require("node:fs/promises");
+const nodemailer = require("nodemailer");
+
+const HOST = process.env.HOST || (
+  process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"
+);
+const PORT = Number(process.env.PORT) || 3000;
+const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
+const SMTP_PORT = Number(process.env.SMTP_PORT) || 465;
+const SMTP_SECURE = process.env.SMTP_SECURE === undefined
+  ? SMTP_PORT === 465
+  : process.env.SMTP_SECURE.toLowerCase() === "true";
+const SMTP_USER = process.env.SMTP_USER || "";
+const SMTP_APP_PASSWORD = process.env.SMTP_APP_PASSWORD || "";
+const SMTP_FROM = process.env.SMTP_FROM || SMTP_USER;
+const APP_BASE_URL = process.env.APP_BASE_URL ||
+  (process.env.NODE_ENV === "production" ? "" : `http://127.0.0.1:${PORT}`);
+const PASSWORD_HASH_LENGTH = 64;
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+const PASSWORD_RESET_COOLDOWN_MS = 60 * 1000;
+const PASSWORD_RESET_MESSAGE = "If an account exists for this email, a password reset link has been sent.";
+const MAX_PASSPORT_SIZE = 10 * 1024 * 1024;
+const PASSPORT_TYPES = new Map([
+  ["image/jpeg", { matches: (file) =>
+    file.length >= 3 && file[0] === 0xff && file[1] === 0xd8 && file[2] === 0xff }],
+  ["image/png", { matches: (file) =>
+    file.length >= 8 && file.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) }],
+  ["image/gif", { matches: (file) =>
+    file.length >= 6 && ["GIF87a", "GIF89a"].includes(file.toString("ascii", 0, 6)) }],
+  ["image/webp", { matches: (file) =>
+    file.length >= 12 && file.toString("ascii", 0, 4) === "RIFF" && file.toString("ascii", 8, 12) === "WEBP" }],
+  ["image/bmp", { matches: (file) =>
+    file.length >= 2 && file[0] === 0x42 && file[1] === 0x4d }],
+  ["image/avif", { matches: (file) =>
+    file.length >= 12 && file.toString("ascii", 4, 8) === "ftyp" &&
+      ["avif", "avis"].includes(file.toString("ascii", 8, 12)) }]
+]);
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+let supabaseBaseUrl;
+let supabaseProjectUrl;
+let emailTransporter;
+
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the server environment.");
+}
+
+function supabaseErrorMessage(error) {
+  if (error.status === 401 || error.status === 403) {
+    return "Supabase rejected the server request. Check the project URL, service-role key, and table permissions.";
+  }
+  if (
+    ["42703", "42P01", "PGRST204", "PGRST205"].includes(error.code) ||
+    /column .* does not exist|could not find .* column|table .* does not exist/i.test(error.detail)
+  ) {
+    return "The Supabase database schema is missing a required column or table. Run supabase-schema.sql in the Supabase SQL Editor, then restart the server.";
+  }
+  return `Online account data request failed (HTTP ${error.status}). Check the Supabase setup and try again.`;
+}
+
+try {
+  const parsedUrl = new URL(SUPABASE_URL);
+  const isLocalHttp = parsedUrl.protocol === "http:" &&
+    (parsedUrl.hostname === "localhost" || parsedUrl.hostname === "127.0.0.1");
+  if (parsedUrl.protocol !== "https:" && !isLocalHttp) {
+    throw new Error("SUPABASE_URL must use HTTPS.");
+  }
+  supabaseProjectUrl = `${parsedUrl.origin}${parsedUrl.pathname.replace(/\/$/, "")}`;
+  supabaseBaseUrl = `${supabaseProjectUrl}/rest/v1`;
+} catch (error) {
+  throw new Error(`Invalid SUPABASE_URL: ${error.message}`);
+}
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+class SupabaseError extends Error {
+  constructor(status, code, detail) {
+    super("Supabase request failed.");
+    this.status = status;
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
+function getEmailTransporter() {
+  if (!SMTP_USER || !SMTP_APP_PASSWORD || !SMTP_FROM) {
+    throw new HttpError(
+      503,
+      "Password reset email is not configured. Set the Gmail SMTP variables in .env."
+    );
+  }
+  if (!emailTransporter) {
+    emailTransporter = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: SMTP_PORT,
+      secure: SMTP_SECURE,
+      auth: {
+        user: SMTP_USER,
+        pass: SMTP_APP_PASSWORD.replace(/\s/g, "")
+      }
+    });
+  }
+  return emailTransporter;
+}
+
+function sendJson(response, status, data, headers = {}) {
+  response.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    ...headers
+  });
+  response.end(JSON.stringify(data));
+}
+
+async function supabaseRequest(resource, { method = "GET", body, prefer } = {}) {
+  const headers = {
+    apikey: SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+    Accept: "application/json"
+  };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (prefer) {
+    headers.Prefer = prefer;
+  }
+
+  let response;
+  try {
+    response = await fetch(`${supabaseBaseUrl}/${resource}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+  } catch (error) {
+    console.error("Supabase connection failed:", error.message);
+    throw new HttpError(503, "Online account data is unavailable. Please try again.");
+  }
+
+  if (!response.ok) {
+    let errorBody = null;
+    try {
+      errorBody = await response.json();
+    } catch {
+      console.error(`Supabase returned a non-JSON error with status ${response.status}.`);
+    }
+    const code = errorBody && typeof errorBody.code === "string" ? errorBody.code : "";
+    const detail = errorBody && typeof errorBody.message === "string" ? errorBody.message : "";
+    if (response.status !== 409) {
+      console.error(
+        `Supabase request failed with status ${response.status}${code ? ` (${code})` : ""}.`
+      );
+    }
+    throw new SupabaseError(response.status, code, detail);
+  }
+  if (response.status === 204 || prefer && prefer.includes("return=minimal")) {
+    return null;
+  }
+
+  try {
+    return await response.json();
+  } catch {
+    throw new HttpError(502, "Online account data returned an invalid response.");
+  }
+}
+
+async function supabaseStorageRequest(objectPath, { method, body, contentType } = {}) {
+  const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
+  const headers = {
+    apikey: SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
+  };
+  if (contentType) {
+    headers["Content-Type"] = contentType;
+    headers["x-upsert"] = "true";
+  }
+
+  let response;
+  try {
+    response = await fetch(
+      `${supabaseProjectUrl}/storage/v1/object/passports/${encodedPath}`,
+      { method, headers, body }
+    );
+  } catch (error) {
+    console.error("Supabase Storage connection failed:", error.message);
+    throw new HttpError(503, "Passport storage is unavailable. Please try again.");
+  }
+
+  if (!response.ok) {
+    let errorBody = null;
+    try {
+      errorBody = await response.json();
+    } catch {
+      console.error(`Supabase Storage returned a non-JSON error with status ${response.status}.`);
+    }
+
+    const errorDetails = errorBody && [
+      errorBody.message,
+      errorBody.error,
+      errorBody.statusCode
+    ].filter((value) => typeof value === "string").join(" ");
+    const missingBucket = /\bbucket\b.*\b(not found|does not exist)\b/i.test(errorDetails || "");
+    const missingObject = method === "GET" && (
+      response.status === 404 ||
+      /object not found|no such key/i.test(errorDetails || "")
+    );
+    const code = errorBody && typeof errorBody.error === "string" ? errorBody.error : "";
+    console.error(
+      `Supabase Storage request failed with status ${response.status}${code ? ` (${code})` : ""}.`
+    );
+    if (missingBucket) {
+      throw new HttpError(
+        503,
+        "Passport storage is not configured. Run supabase-schema.sql in the Supabase SQL Editor."
+      );
+    }
+    if (missingObject) {
+      return new Response(null, { status: 404 });
+    }
+    throw new HttpError(
+      502,
+      "Passport storage request failed. Check the Supabase Storage setup and server key."
+    );
+  }
+  return response;
+}
+
+async function readPassportImage(request) {
+  const contentType = (request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  const imageType = PASSPORT_TYPES.get(contentType);
+  if (!imageType) {
+    throw new HttpError(415, "Choose a JPEG, PNG, GIF, WebP, BMP, or AVIF picture.");
+  }
+
+  const declaredLength = Number(request.headers["content-length"]);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_PASSPORT_SIZE) {
+    throw new HttpError(413, "Passport pictures must be 10 MB or smaller.");
+  }
+
+  let total = 0;
+  let tooLarge = false;
+  const chunks = [];
+  for await (const chunk of request) {
+    total += chunk.length;
+    if (total > MAX_PASSPORT_SIZE) {
+      tooLarge = true;
+    } else if (!tooLarge) {
+      chunks.push(chunk);
+    }
+  }
+  if (tooLarge) {
+    throw new HttpError(413, "Passport pictures must be 10 MB or smaller.");
+  }
+  if (total === 0) {
+    throw new HttpError(400, "Choose a picture to upload.");
+  }
+
+  const file = Buffer.concat(chunks, total);
+  if (!imageType.matches(file)) {
+    throw new HttpError(415, "The selected file is not a supported picture.");
+  }
+  return { file, contentType };
+}
+
+function accountQueryByMatric(matric, columns) {
+  const escapedMatric = matric.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const query = new URLSearchParams({
+    select: columns,
+    matric: `eq."${escapedMatric}"`,
+    limit: "1"
+  });
+  return `accounts?${query}`;
+}
+
+function accountQueryByEmail(email, columns) {
+  const query = new URLSearchParams({
+    select: columns,
+    email: `eq.${email}`,
+    limit: "1"
+  });
+  return `accounts?${query}`;
+}
+
+function normalizeEmail(value) {
+  if (typeof value !== "string") {
+    throw new HttpError(400, "Enter a valid email address.");
+  }
+  const email = value.trim().toLowerCase();
+  if (
+    email.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  ) {
+    throw new HttpError(400, "Enter a valid email address.");
+  }
+  return email;
+}
+
+function validDateOfBirth(value) {
+  if (value === "") {
+    return true;
+  }
+  if (!/^\d{8}$/.test(value)) {
+    return false;
+  }
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(4, 6));
+  const day = Number(value.slice(6, 8));
+  const date = new Date(0);
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day;
+}
+
+async function readJsonBody(request) {
+  if (!/^application\/json(?:\s*;|$)/i.test(request.headers["content-type"] || "")) {
+    throw new HttpError(415, "Send the request as JSON.");
+  }
+
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of request) {
+    length += chunk.length;
+    if (length > 16 * 1024) {
+      throw new HttpError(413, "Request is too large.");
+    }
+    chunks.push(chunk);
+  }
+
+  let body;
+  try {
+    body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new HttpError(400, "Invalid JSON request.");
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new HttpError(400, "Invalid request.");
+  }
+  return body;
+}
+
+function validateCredentials(body) {
+  if (
+    typeof body.password !== "string" ||
+    body.password.length === 0
+  ) {
+    throw new HttpError(400, "Enter your email and password.");
+  }
+  return {
+    email: normalizeEmail(body.email),
+    password: body.password
+  };
+}
+
+function derivePassword(password, salt) {
+  return new Promise((resolve, reject) => {
+    scrypt(
+      password,
+      salt,
+      PASSWORD_HASH_LENGTH,
+      { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 },
+      (error, derivedKey) => {
+        if (error) {
+          reject(error);
+        } else {
+          resolve(derivedKey);
+        }
+      }
+    );
+  });
+}
+
+async function createSessionCookie(matric, name, rememberMe) {
+  const sessionId = randomBytes(32).toString("hex");
+  const maxAge = rememberMe ? 30 * 24 * 60 * 60 : 8 * 60 * 60;
+  const cookieMaxAge = rememberMe ? `; Max-Age=${maxAge}` : "";
+  const expiredSessions = new URLSearchParams({
+    expires_at: `lte.${new Date().toISOString()}`
+  });
+  await supabaseRequest(`sessions?${expiredSessions}`, {
+    method: "DELETE",
+    prefer: "return=minimal"
+  });
+  await supabaseRequest("sessions", {
+    method: "POST",
+    body: {
+      session_hash: createHash("sha256").update(sessionId).digest("hex"),
+      matric,
+      name,
+      expires_at: new Date(Date.now() + maxAge * 1000).toISOString()
+    },
+    prefer: "return=minimal"
+  });
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `session=${sessionId}; HttpOnly; SameSite=Lax; Path=/${cookieMaxAge}${secure}`;
+}
+
+async function checkAccount(request, response) {
+  const body = await readJsonBody(request);
+  const email = normalizeEmail(body.email);
+  const accounts = await supabaseRequest(accountQueryByEmail(email, "email"));
+  const exists = Array.isArray(accounts) && accounts.length > 0;
+  sendJson(response, 200, {
+    exists,
+    message: exists ? "Email already exists, please login" : ""
+  });
+}
+
+async function signUp(request, response) {
+  const body = await readJsonBody(request);
+  const credentials = validateCredentials(body);
+  if (
+    typeof body.matric !== "string" ||
+    body.matric.trim().length === 0 ||
+    body.matric.length > 25
+  ) {
+    throw new HttpError(400, "Enter a valid matric number (maximum 25 characters).");
+  }
+  const matric = body.matric.trim();
+  if (typeof body.name !== "string" || body.name.length === 0) {
+    throw new HttpError(400, "Enter your name.");
+  }
+  const profile = {
+    sex: body.sex === undefined ? "" : body.sex,
+    lga: body.lga === undefined ? "" : body.lga,
+    state_of_origin: body.stateOfOrigin === undefined ? "" : body.stateOfOrigin,
+    date_of_birth: body.dateOfBirth === undefined ? "" : body.dateOfBirth
+  };
+  if (Object.values(profile).some((value) => typeof value !== "string")) {
+    throw new HttpError(400, "Provide valid profile details.");
+  }
+  if (!["", "Female", "Male", "Other", "Prefer not to say"].includes(profile.sex)) {
+    throw new HttpError(400, "Select a valid sex option.");
+  }
+  if (!validDateOfBirth(profile.date_of_birth)) {
+    throw new HttpError(400, "Enter a valid date of birth in YYYYMMDD format.");
+  }
+  const salt = randomBytes(16);
+  const passwordHash = await derivePassword(credentials.password, salt);
+  let inserted;
+  try {
+    inserted = await supabaseRequest("accounts", {
+      method: "POST",
+      body: {
+        matric,
+        email: credentials.email,
+        name: body.name,
+        ...profile,
+        salt: salt.toString("hex"),
+        password_hash: passwordHash.toString("hex"),
+        created_at: new Date().toISOString()
+      },
+      prefer: "return=representation"
+    });
+  } catch (error) {
+    if (error instanceof SupabaseError && error.status === 409) {
+      const emailAccounts = await supabaseRequest(
+        accountQueryByEmail(credentials.email, "email")
+      );
+      if (Array.isArray(emailAccounts) && emailAccounts.length > 0) {
+        sendJson(response, 409, { message: "Email already exists, please login" });
+      } else {
+        const matricAccounts = await supabaseRequest(
+          accountQueryByMatric(matric, "matric")
+        );
+        if (Array.isArray(matricAccounts) && matricAccounts.length > 0) {
+          sendJson(response, 409, { message: "Matric number already exists." });
+        } else {
+          sendJson(response, 409, { message: "Email already exists, please login" });
+        }
+      }
+      return;
+    }
+    throw error;
+  }
+  if (
+    !Array.isArray(inserted) ||
+    inserted.length !== 1 ||
+    inserted[0].matric !== matric ||
+    inserted[0].email !== credentials.email ||
+    inserted[0].name !== body.name
+  ) {
+    throw new HttpError(502, "Account could not be confirmed by the online database.");
+  }
+
+  sendJson(response, 201, {
+    message: "Account created.",
+    name: body.name,
+    email: credentials.email,
+    matric,
+    sex: profile.sex,
+    lga: profile.lga,
+    stateOfOrigin: profile.state_of_origin,
+    dateOfBirth: profile.date_of_birth
+  }, {
+    "Set-Cookie": await createSessionCookie(matric, body.name, false)
+  });
+}
+
+function getSessionId(request) {
+  const cookie = request.headers.cookie || "";
+  const sessionCookie = cookie.split(";").map((part) => part.trim())
+    .find((part) => part.startsWith("session="));
+  return sessionCookie ? sessionCookie.slice("session=".length) : "";
+}
+
+async function getCurrentSession(request) {
+  const sessionId = getSessionId(request);
+  if (!/^[a-f0-9]{64}$/.test(sessionId)) {
+    return null;
+  }
+  const sessionHash = createHash("sha256").update(sessionId).digest("hex");
+  const query = new URLSearchParams({
+    select: "matric,name,expires_at",
+    session_hash: `eq.${sessionHash}`,
+    expires_at: `gt.${new Date().toISOString()}`,
+    limit: "1"
+  });
+  const results = await supabaseRequest(`sessions?${query}`);
+  return Array.isArray(results) ? results[0] || null : null;
+}
+
+async function logIn(request, response) {
+  const body = await readJsonBody(request);
+  const credentials = validateCredentials(body);
+  const accounts = await supabaseRequest(
+    accountQueryByEmail(credentials.email, "matric,email,name,salt,password_hash,created_at")
+  );
+  const account = Array.isArray(accounts) ? accounts[0] : null;
+  const salt = account ? Buffer.from(account.salt, "hex") : Buffer.alloc(16, 0x5a);
+  const passwordHash = await derivePassword(credentials.password, salt);
+  const expectedHash = account ? Buffer.from(account.password_hash, "hex") : Buffer.alloc(0);
+  const matches = expectedHash.length === passwordHash.length &&
+    timingSafeEqual(expectedHash, passwordHash);
+
+  if (!account) {
+    sendJson(response, 401, { message: "Invalid email or password." });
+    return;
+  }
+  if (!matches) {
+    sendJson(response, 401, { message: "incorrect password" });
+    return;
+  }
+
+  const rememberMe = body.rememberMe === true;
+  sendJson(response, 200, {
+    message: "Login successful.",
+    name: account.name || "",
+    email: account.email,
+    matric: account.matric
+  }, {
+    "Set-Cookie": await createSessionCookie(account.matric, account.name || "", rememberMe)
+  });
+}
+
+function createPasswordResetUrl(token) {
+  if (!APP_BASE_URL) {
+    throw new HttpError(503, "Set APP_BASE_URL to the public website URL before sending reset emails.");
+  }
+  let baseUrl;
+  try {
+    baseUrl = new URL(APP_BASE_URL);
+  } catch {
+    throw new HttpError(503, "APP_BASE_URL is not a valid website URL.");
+  }
+  const isLocalHttp = process.env.NODE_ENV !== "production" &&
+    baseUrl.protocol === "http:" &&
+    ["localhost", "127.0.0.1"].includes(baseUrl.hostname);
+  if (baseUrl.protocol !== "https:" && !isLocalHttp) {
+    throw new HttpError(503, "APP_BASE_URL must use HTTPS outside local development.");
+  }
+  const resetUrl = new URL("/reset-password", baseUrl);
+  resetUrl.searchParams.set("token", token);
+  return resetUrl.toString();
+}
+
+async function requestPasswordReset(request, response) {
+  const body = await readJsonBody(request);
+  const email = normalizeEmail(body.email);
+  const transporter = getEmailTransporter();
+  const accounts = await supabaseRequest(accountQueryByEmail(email, "email"));
+  if (!Array.isArray(accounts) || accounts.length === 0) {
+    sendJson(response, 200, { message: PASSWORD_RESET_MESSAGE });
+    return;
+  }
+
+  const now = new Date();
+  const recentRequestQuery = new URLSearchParams({
+    email: `eq.${email}`,
+    created_at: `gt.${new Date(now.getTime() - PASSWORD_RESET_COOLDOWN_MS).toISOString()}`,
+    select: "token_hash",
+    limit: "1"
+  });
+  const recentRequests = await supabaseRequest(`password_resets?${recentRequestQuery}`);
+  if (Array.isArray(recentRequests) && recentRequests.length > 0) {
+    sendJson(response, 200, { message: PASSWORD_RESET_MESSAGE });
+    return;
+  }
+
+  const expiredTokens = new URLSearchParams({
+    expires_at: `lte.${now.toISOString()}`
+  });
+  await supabaseRequest(`password_resets?${expiredTokens}`, {
+    method: "DELETE",
+    prefer: "return=minimal"
+  });
+  const previousTokens = new URLSearchParams({ email: `eq.${email}` });
+  await supabaseRequest(`password_resets?${previousTokens}`, {
+    method: "DELETE",
+    prefer: "return=minimal"
+  });
+
+  const token = randomBytes(32).toString("hex");
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS).toISOString();
+  const resetUrl = createPasswordResetUrl(token);
+  await supabaseRequest("password_resets", {
+    method: "POST",
+    body: {
+      token_hash: tokenHash,
+      email,
+      expires_at: expiresAt,
+      created_at: now.toISOString()
+    },
+    prefer: "return=minimal"
+  });
+
+  try {
+    await transporter.sendMail({
+      from: SMTP_FROM,
+      to: email,
+      subject: "Password reset",
+      text: `Use this link within 30 minutes to reset your password:\n\n${resetUrl}\n\nIf you did not request a reset, ignore this email.`
+    });
+  } catch (error) {
+    console.error(
+      `Password reset email delivery failed${error.code ? ` (${error.code})` : ""}.`
+    );
+    const tokenQuery = new URLSearchParams({ token_hash: `eq.${tokenHash}` });
+    try {
+      await supabaseRequest(`password_resets?${tokenQuery}`, {
+        method: "DELETE",
+        prefer: "return=minimal"
+      });
+    } catch (cleanupError) {
+      console.error("Could not remove the unused password reset token:", cleanupError.message);
+    }
+    throw new HttpError(502, "Password reset email could not be sent. Check the Gmail SMTP settings.");
+  }
+
+  sendJson(response, 200, { message: PASSWORD_RESET_MESSAGE });
+}
+
+async function confirmPasswordReset(request, response) {
+  const body = await readJsonBody(request);
+  if (typeof body.token !== "string" || !/^[a-f0-9]{64}$/.test(body.token)) {
+    throw new HttpError(400, "This password reset link is invalid or expired.");
+  }
+  if (typeof body.password !== "string" || body.password.length < 8) {
+    throw new HttpError(400, "Choose a password with at least 8 characters.");
+  }
+
+  const tokenHash = createHash("sha256").update(body.token).digest("hex");
+  const now = new Date().toISOString();
+  const tokenQuery = new URLSearchParams({
+    token_hash: `eq.${tokenHash}`,
+    expires_at: `gt.${now}`,
+    select: "token_hash,email",
+    limit: "1"
+  });
+  const resets = await supabaseRequest(`password_resets?${tokenQuery}`);
+  const reset = Array.isArray(resets) ? resets[0] : null;
+  if (!reset) {
+    sendJson(response, 400, { message: "This password reset link is invalid or expired." });
+    return;
+  }
+
+  const accountResults = await supabaseRequest(
+    accountQueryByEmail(reset.email, "email,matric")
+  );
+  const account = Array.isArray(accountResults) ? accountResults[0] : null;
+  if (!account) {
+    sendJson(response, 400, { message: "This password reset link is invalid or expired." });
+    return;
+  }
+
+  const consumeQuery = new URLSearchParams({
+    token_hash: `eq.${tokenHash}`,
+    expires_at: `gt.${now}`,
+    select: "token_hash"
+  });
+  const consumed = await supabaseRequest(`password_resets?${consumeQuery}`, {
+    method: "DELETE",
+    prefer: "return=representation"
+  });
+  if (!Array.isArray(consumed) || consumed.length !== 1) {
+    sendJson(response, 400, { message: "This password reset link is invalid or expired." });
+    return;
+  }
+
+  const salt = randomBytes(16);
+  const passwordHash = await derivePassword(body.password, salt);
+  const accountQuery = new URLSearchParams({
+    email: `eq.${reset.email}`,
+    select: "email"
+  });
+  const updated = await supabaseRequest(`accounts?${accountQuery}`, {
+    method: "PATCH",
+    body: {
+      salt: salt.toString("hex"),
+      password_hash: passwordHash.toString("hex")
+    },
+    prefer: "return=representation"
+  });
+  if (!Array.isArray(updated) || updated.length !== 1) {
+    throw new HttpError(404, "Account could not be found while resetting the password.");
+  }
+
+  const remainingTokens = new URLSearchParams({ email: `eq.${reset.email}` });
+  await supabaseRequest(`password_resets?${remainingTokens}`, {
+    method: "DELETE",
+    prefer: "return=minimal"
+  });
+  const sessionQuery = new URLSearchParams({
+    matric: `eq."${account.matric.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
+  });
+  await supabaseRequest(`sessions?${sessionQuery}`, {
+    method: "DELETE",
+    prefer: "return=minimal"
+  });
+
+  sendJson(response, 200, { message: "Password reset successfully. You can now log in." });
+}
+
+async function getProfile(request, response) {
+  const session = await getCurrentSession(request);
+  if (!session) {
+    sendJson(response, 401, { message: "Please log in to view your details." });
+    return;
+  }
+
+  const results = await supabaseRequest(accountQueryByMatric(
+    session.matric,
+    "name,matric,sex,lga,state_of_origin,date_of_birth"
+  ));
+  const profile = Array.isArray(results) ? results[0] : null;
+  if (!profile) {
+    sendJson(response, 404, { message: "Account details could not be found." });
+    return;
+  }
+  sendJson(response, 200, {
+    name: profile.name,
+    matric: profile.matric,
+    sex: profile.sex || "",
+    lga: profile.lga || "",
+    stateOfOrigin: profile.state_of_origin || "",
+    dateOfBirth: profile.date_of_birth || ""
+  });
+}
+
+async function saveProfile(request, response) {
+  const session = await getCurrentSession(request);
+  if (!session) {
+    sendJson(response, 401, { message: "Please log in to save your details." });
+    return;
+  }
+
+  const body = await readJsonBody(request);
+  const profile = {
+    name: body.name,
+    sex: body.sex,
+    lga: body.lga,
+    state_of_origin: body.stateOfOrigin,
+    date_of_birth: body.dateOfBirth
+  };
+  if (Object.values(profile).some((value) => typeof value !== "string")) {
+    throw new HttpError(400, "Provide valid profile details.");
+  }
+  if (!profile.name.trim()) {
+    throw new HttpError(400, "Name cannot be empty.");
+  }
+  if (!["", "Female", "Male", "Other", "Prefer not to say"].includes(profile.sex)) {
+    throw new HttpError(400, "Select a valid sex option.");
+  }
+  if (!validDateOfBirth(profile.date_of_birth)) {
+    throw new HttpError(400, "Enter a valid date of birth in YYYYMMDD format.");
+  }
+
+  const query = new URLSearchParams({
+    matric: `eq."${session.matric.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`,
+    select: "name,matric,sex,lga,state_of_origin,date_of_birth"
+  });
+  const updated = await supabaseRequest(`accounts?${query}`, {
+    method: "PATCH",
+    body: profile,
+    prefer: "return=representation"
+  });
+  if (!Array.isArray(updated) || updated.length !== 1) {
+    throw new HttpError(404, "Account details could not be saved.");
+  }
+  sendJson(response, 200, {
+    message: "Your details have been saved.",
+    name: updated[0].name,
+    matric: updated[0].matric,
+    sex: updated[0].sex || "",
+    lga: updated[0].lga || "",
+    stateOfOrigin: updated[0].state_of_origin || "",
+    dateOfBirth: updated[0].date_of_birth || ""
+  });
+}
+
+function passportObjectPath(matric) {
+  const accountId = createHash("sha256").update(matric).digest("hex");
+  return `${accountId}/passport`;
+}
+
+async function getPassportImage(request, response) {
+  const session = await getCurrentSession(request);
+  if (!session) {
+    sendJson(response, 401, { message: "Please log in to view your passport picture." });
+    return;
+  }
+
+  const result = await supabaseStorageRequest(passportObjectPath(session.matric), {
+    method: "GET"
+  });
+  if (result.status === 404) {
+    sendJson(response, 404, { message: "No passport picture uploaded." });
+    return;
+  }
+
+  const contentType = result.headers.get("content-type") || "application/octet-stream";
+  const image = Buffer.from(await result.arrayBuffer());
+  response.writeHead(200, {
+    "Content-Type": contentType,
+    "Content-Length": image.length,
+    "Cache-Control": "private, no-store",
+    "Content-Disposition": "inline",
+    "X-Content-Type-Options": "nosniff"
+  });
+  response.end(image);
+}
+
+async function uploadPassportImage(request, response) {
+  const session = await getCurrentSession(request);
+  if (!session) {
+    sendJson(response, 401, { message: "Please log in to upload a passport picture." });
+    return;
+  }
+
+  const { file, contentType } = await readPassportImage(request);
+  await supabaseStorageRequest(
+    passportObjectPath(session.matric),
+    { method: "PUT", body: file, contentType }
+  );
+  sendJson(response, 200, { message: "Passport picture uploaded." });
+}
+
+async function serveStatic(pathname, response) {
+  const files = {
+    "/": ["index.html", "text/html; charset=utf-8"],
+    "/index.html": ["index.html", "text/html; charset=utf-8"],
+    "/reset-password": ["index.html", "text/html; charset=utf-8"],
+    "/family-message": ["family-message.html", "text/html; charset=utf-8"],
+    "/style.css": ["style.css", "text/css"],
+    "/app.js": ["app.js", "application/javascript"],
+    "/download (3).jpg": ["download (3).jpg", "image/jpeg"]
+  };
+  const file = files[pathname];
+  if (!file) {
+    sendJson(response, 404, { message: "Not found." });
+    return;
+  }
+
+  const contents = await readFile(path.join(__dirname, file[0]));
+  response.writeHead(200, {
+    "Content-Type": file[1],
+    "Cache-Control": "no-cache",
+    "X-Content-Type-Options": "nosniff"
+  });
+  response.end(contents);
+}
+
+const server = http.createServer(async (request, response) => {
+  try {
+    const url = new URL(request.url, `http://${HOST}:${PORT}`);
+    const pathname = decodeURIComponent(url.pathname);
+
+    if (pathname === "/api/signup" && request.method === "POST") {
+      await signUp(request, response);
+      return;
+    }
+    if (pathname === "/api/signup/check" && request.method === "POST") {
+      await checkAccount(request, response);
+      return;
+    }
+    if (pathname === "/api/login" && request.method === "POST") {
+      await logIn(request, response);
+      return;
+    }
+    if (pathname === "/api/password-reset/request" && request.method === "POST") {
+      await requestPasswordReset(request, response);
+      return;
+    }
+    if (pathname === "/api/password-reset/confirm" && request.method === "POST") {
+      await confirmPasswordReset(request, response);
+      return;
+    }
+    if (pathname === "/api/profile" && request.method === "GET") {
+      await getProfile(request, response);
+      return;
+    }
+    if (pathname === "/api/profile" && request.method === "PATCH") {
+      await saveProfile(request, response);
+      return;
+    }
+    if (pathname === "/api/profile/passport" && request.method === "GET") {
+      await getPassportImage(request, response);
+      return;
+    }
+    if (pathname === "/api/profile/passport" && request.method === "PUT") {
+      await uploadPassportImage(request, response);
+      return;
+    }
+    if (pathname === "/api/me" && request.method === "GET") {
+      const session = await getCurrentSession(request);
+      if (!session) {
+        sendJson(response, 401, { message: "Not logged in." });
+        return;
+      }
+      sendJson(response, 200, {
+        message: "Login successful.",
+        matric: session.matric,
+        name: session.name
+      });
+      return;
+    }
+    if (request.method === "GET") {
+      await serveStatic(pathname, response);
+      return;
+    }
+    sendJson(response, 405, { message: "Method not allowed." }, { Allow: "GET, POST" });
+  } catch (error) {
+    if (response.destroyed) {
+      return;
+    }
+    if (error instanceof HttpError) {
+      sendJson(response, error.status, { message: error.message });
+      return;
+    }
+    if (error instanceof SupabaseError) {
+      sendJson(response, 503, {
+        message: supabaseErrorMessage(error)
+      });
+      return;
+    }
+    console.error("Request failed:", error);
+    sendJson(response, 500, { message: "Server error. Please try again later." });
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`Login site running at http://${HOST}:${PORT}`);
+});

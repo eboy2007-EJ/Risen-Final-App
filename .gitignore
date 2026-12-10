@@ -1,0 +1,8 @@
+users.json
+users.json.*.tmp
+users.sqlite
+users.sqlite-shm
+users.sqlite-wal
+.env
+.env.*
+!.env.example
