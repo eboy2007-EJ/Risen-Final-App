@@ -2,6 +2,14 @@ const authScreen = document.querySelector("#auth-screen");
 const dashboard = document.querySelector("#dashboard-box");
 const loginForm = document.querySelector("#login-panel");
 const signupForm = document.querySelector("#signup-panel");
+const signupNameField = document.querySelector("#signup-name-field");
+const signupNameInput = document.querySelector("#signup-name");
+const signupEmailInput = document.querySelector("#signup-email");
+const signupMatricField = document.querySelector("#signup-matric-field");
+const signupMatricInput = document.querySelector("#signup-matric");
+const signupPasswordInput = document.querySelector("#signup-password");
+const signupExistingMessage = document.querySelector("#signup-existing-message");
+const signupSubmitLabel = document.querySelector("#signup-submit-label");
 const resetForm = document.querySelector("#reset-form");
 const confirmResetForm = document.querySelector("#confirm-reset-form");
 const toastRegion = document.querySelector("#toast-region");
@@ -9,6 +17,8 @@ const sidebar = document.querySelector("#sidebar");
 const sidebarBackdrop = document.querySelector("#sidebar-backdrop");
 let currentUser = null;
 let toastTimer;
+let signupLoginMode = false;
+let existingSignupEmail = "";
 
 document.querySelector("#current-year").textContent = new Date().getFullYear();
 document.querySelectorAll(".footer-year").forEach((year) => {
@@ -70,8 +80,29 @@ function setBusy(form, busy, pendingText) {
   }
 }
 
+function setSignupLoginMode(enabled, email = "") {
+  signupLoginMode = enabled;
+  existingSignupEmail = enabled ? email.trim().toLowerCase() : "";
+  signupNameField.classList.toggle("hidden", enabled);
+  signupMatricField.classList.toggle("hidden", enabled);
+  signupNameInput.disabled = enabled;
+  signupNameInput.required = !enabled;
+  signupMatricInput.disabled = enabled;
+  signupMatricInput.required = !enabled;
+  signupExistingMessage.classList.toggle("hidden", !enabled);
+  signupSubmitLabel.textContent = enabled ? "Login" : "Create your account";
+  signupPasswordInput.autocomplete = enabled ? "current-password" : "new-password";
+}
+
+function isExistingEmailError(error) {
+  const message = String(error?.message || "");
+  return /(?:email|user).{0,50}(?:already exists|already registered)/i.test(message) ||
+    /(?:already exists|already registered).{0,50}(?:email|user)/i.test(message);
+}
+
 function switchAuthMode(mode) {
   const isSignup = mode === "signup";
+  setSignupLoginMode(false);
   document.querySelector("#login-tab").classList.toggle("active", !isSignup);
   document.querySelector("#signup-tab").classList.toggle("active", isSignup);
   document.querySelector("#login-tab").setAttribute("aria-selected", String(!isSignup));
@@ -86,10 +117,10 @@ function switchAuthMode(mode) {
   confirmResetForm.classList.add("hidden");
   document.querySelector("#auth-title").innerHTML = isSignup
     ? 'A fresh start<span class="accent-period">.</span>'
-    : 'Welcome back<span class="accent-period">.</span>';
+    : "WELCOME BACK";
   document.querySelector("#auth-subtitle").textContent = isSignup
     ? "Create your account and make this space yours."
-    : "A little more focus. A lot more you.";
+    : "A Little More Focus. A Lot More Mindset";
 }
 
 function showResetForm() {
@@ -202,14 +233,33 @@ async function submitAuthForm(form, endpoint, payload, pendingText) {
     showDashboard(dashboardUser);
     showToast(endpoint === "/api/signup" ? "Your account is ready. Welcome to Northstar." : "You’re signed in. Welcome back.");
   } catch (error) {
+    if (
+      endpoint === "/api/signup" &&
+      isExistingEmailError(error) &&
+      signupEmailInput.value.trim().toLowerCase() === String(payload.email || "").trim().toLowerCase()
+    ) {
+      setSignupLoginMode(true, payload.email);
+      return;
+    }
     showToast(error.message || "Unable to connect. Please try again.", "error");
   } finally {
     setBusy(form, false);
+    if (form === signupForm) {
+      setSignupLoginMode(signupLoginMode, existingSignupEmail);
+    }
   }
 }
 
 document.querySelector("#login-tab").addEventListener("click", () => switchAuthMode("login"));
 document.querySelector("#signup-tab").addEventListener("click", () => switchAuthMode("signup"));
+signupEmailInput.addEventListener("input", () => {
+  if (
+    signupLoginMode &&
+    signupEmailInput.value.trim().toLowerCase() !== existingSignupEmail
+  ) {
+    setSignupLoginMode(false);
+  }
+});
 
 loginForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -224,6 +274,14 @@ loginForm.addEventListener("submit", (event) => {
 signupForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const formData = new FormData(signupForm);
+  if (signupLoginMode) {
+    submitAuthForm(signupForm, "/api/login", {
+      email: formData.get("email"),
+      password: formData.get("password"),
+      rememberMe: false
+    }, "Signing in…");
+    return;
+  }
   submitAuthForm(signupForm, "/api/signup", {
     name: formData.get("name"),
     email: formData.get("email"),

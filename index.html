@@ -25,8 +25,8 @@
       <section class="auth-card" aria-labelledby="auth-title">
         <div class="auth-eyebrow"><span class="eyebrow-line"></span> YOUR PERSONAL SPACE</div>
         <div class="auth-heading">
-          <h1 id="auth-title">Welcome back<span class="accent-period">.</span></h1>
-          <p id="auth-subtitle">A little more focus. A lot more you.</p>
+          <h1 id="auth-title">WELCOME BACK</h1>
+          <p id="auth-subtitle">A Little More Focus. A Lot More Mindset</p>
         </div>
 
         <div class="auth-tabs" role="tablist" aria-label="Account access">
@@ -57,20 +57,24 @@
         </form>
 
         <form id="signup-panel" class="auth-form hidden" role="tabpanel" aria-labelledby="signup-tab">
-          <label class="field-label" for="signup-name">Your name</label>
-          <div class="input-wrap">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>
-            <input id="signup-name" name="name" type="text" autocomplete="name" placeholder="How should we call you?" required>
+          <div id="signup-name-field">
+            <label class="field-label" for="signup-name">Your name</label>
+            <div class="input-wrap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>
+              <input id="signup-name" name="name" type="text" autocomplete="name" placeholder="How should we call you?" required>
+            </div>
           </div>
           <label class="field-label" for="signup-email">Email address</label>
           <div class="input-wrap">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"></rect><path d="m4.5 7 7.5 6 7.5-6"></path></svg>
             <input id="signup-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
           </div>
-          <label class="field-label" for="signup-matric">Matric number</label>
-          <div class="input-wrap">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="3"></rect><path d="M8 8h8M8 12h8m-8 4h4"></path></svg>
-            <input id="signup-matric" name="matric" type="text" autocomplete="off" maxlength="25" placeholder="Your matric number" required>
+          <div id="signup-matric-field">
+            <label class="field-label" for="signup-matric">Matric number</label>
+            <div class="input-wrap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="3"></rect><path d="M8 8h8M8 12h8m-8 4h4"></path></svg>
+              <input id="signup-matric" name="matric" type="text" autocomplete="off" maxlength="25" placeholder="Your matric number" required>
+            </div>
           </div>
           <label class="field-label" for="signup-password">Create password</label>
           <div class="input-wrap">
@@ -78,7 +82,8 @@
             <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required>
           </div>
           <label class="check-label show-signup-password"><input type="checkbox" data-password-toggle="signup-password"><span class="custom-check"></span>Show password</label>
-          <button class="button button-primary auth-submit" type="submit"><span>Create your account</span><span class="button-arrow" aria-hidden="true">→</span></button>
+          <p id="signup-existing-message" class="field-label hidden" role="status" aria-live="polite">This email is already registered. Please enter your password to log in.</p>
+          <button class="button button-primary auth-submit" type="submit"><span id="signup-submit-label">Create your account</span><span class="button-arrow" aria-hidden="true">→</span></button>
         </form>
 
         <div class="auth-divider"><span></span><small>OR CONTINUE WITH</small><span></span></div>
