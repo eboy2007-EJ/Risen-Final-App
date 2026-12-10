@@ -105,23 +105,6 @@ function splitProfileName(name = "") {
   return { firstName, lastName: lastNameParts.join(" ") };
 }
 
-function localProfilePreferencesKey(email) {
-  return `risen-profile-preferences:${encodeURIComponent(email.trim().toLowerCase())}`;
-}
-
-function loadLocalProfilePreferences(email) {
-  if (!email) return {};
-  try {
-    const saved = localStorage.getItem(localProfilePreferencesKey(email));
-    if (!saved) return {};
-    const preferences = JSON.parse(saved);
-    return preferences && typeof preferences === "object" ? preferences : {};
-  } catch {
-    showToast("Saved role and timezone preferences could not be read.", "error");
-    return {};
-  }
-}
-
 function updateProfileNameDisplay(name) {
   const { firstName } = splitProfileName(name);
   const initial = firstName.charAt(0).toUpperCase() || "N";
@@ -242,30 +225,20 @@ async function loadProfile() {
   try {
     const profile = await requestJson("/api/profile");
     currentUser = { ...currentUser, ...profile };
-    const name = profile.name || currentUser.name || "";
-    const { firstName, lastName } = splitProfileName(name);
-    profileFirstName.value = firstName;
-    profileLastName.value = lastName;
-    updateProfileNameDisplay(name);
-    if (!currentUser.email) {
-      const archive = await requestJson("/api/export-data");
-      const email = archive.account?.email;
-      if (typeof email !== "string" || !email) {
-        throw new Error("Your account email could not be loaded.");
-      }
-      currentUser = { ...currentUser, email };
+    profileFirstName.value = profile.firstName || "";
+    profileLastName.value = profile.lastName || "";
+    profileJobTitle.value = profile.jobTitle || "";
+    profileTimezone.value = profile.timezone || "";
+    const email = profile.email || currentUser.email || "";
+    if (email) {
+      currentUser.email = email;
       profileEmailInput.value = email;
       const profileEmail = document.querySelector("#profile-email");
       profileEmail.textContent = email;
       profileEmail.classList.remove("hidden");
     }
-    const preferences = loadLocalProfilePreferences(currentUser.email);
-    profileJobTitle.value = typeof preferences.jobTitle === "string" ? preferences.jobTitle : "";
-    if (
-      typeof preferences.timezone === "string" &&
-      Array.from(profileTimezone.options).some((option) => option.value === preferences.timezone)
-    ) {
-      profileTimezone.value = preferences.timezone;
+    if (profile.firstName || profile.lastName) {
+      updateProfileNameDisplay([profile.firstName, profile.lastName].filter(Boolean).join(" "));
     }
     const passportResponse = await fetch("/api/profile/passport", { credentials: "same-origin" });
     if (passportResponse.ok) {
@@ -279,6 +252,13 @@ async function loadProfile() {
       throw new Error(error.message || "Could not load your profile picture.");
     }
   } catch (error) {
+    if (error.status === 404) {
+      profileFirstName.value = "";
+      profileLastName.value = "";
+      profileJobTitle.value = "";
+      profileTimezone.value = "";
+      return;
+    }
     showToast(error.message || "Could not load your profile.", "error");
   }
 }
@@ -596,18 +576,32 @@ document.querySelector("#view-live-demo").addEventListener("click", () => {
   showToast("The live demo link has not been configured yet.", "error");
 });
 
-document.querySelector("#logout-button").addEventListener("click", () => {
+document.querySelector("#logout-button").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
   autofillLoginAllowed = true;
   autofillLoginSubmitted = false;
-  dashboard.classList.add("hidden");
-  authScreen.classList.remove("hidden");
-  currentUser = null;
-  loginForm.reset();
-  signupForm.reset();
-  resetForm.reset();
-  confirmResetForm.reset();
-  switchAuthMode("login");
-  showToast("Signed out of this view. Your server session remains active until it expires.", "error");
+  let logoutError = null;
+  try {
+    await requestJson("/api/logout", { method: "POST" });
+  } catch (error) {
+    logoutError = error;
+  } finally {
+    dashboard.classList.add("hidden");
+    authScreen.classList.remove("hidden");
+    currentUser = null;
+    loginForm.reset();
+    signupForm.reset();
+    resetForm.reset();
+    confirmResetForm.reset();
+    switchAuthMode("login");
+    button.disabled = false;
+    if (logoutError) {
+      showToast(logoutError.message || "Could not end your session.", "error");
+    } else {
+      showToast("Logged out.");
+    }
+  }
 });
 
 document.addEventListener("DOMContentLoaded", restoreSession);
@@ -626,27 +620,21 @@ document.querySelector("#profile-form").addEventListener("submit", async (event)
       .filter(Boolean)
       .join(" ");
     const body = {
-      name,
-      sex: currentUser.sex || "",
-      lga: currentUser.lga || "",
-      stateOfOrigin: currentUser.stateOfOrigin || "",
-      dateOfBirth: currentUser.dateOfBirth || ""
+      firstName: profileFirstName.value.trim(),
+      lastName: profileLastName.value.trim(),
+      jobTitle: profileJobTitle.value.trim(),
+      timezone: profileTimezone.value
     };
     const profile = await requestJson("/api/profile", {
-      method: "PATCH",
+      method: "POST",
       body: JSON.stringify(body)
     });
     currentUser = { ...currentUser, ...profile };
     updateProfileNameDisplay(profile.name || name);
-    let preferencesSaved = true;
-    try {
-      localStorage.setItem(localProfilePreferencesKey(currentUser.email), JSON.stringify({
-        jobTitle: profileJobTitle.value.trim(),
-        timezone: profileTimezone.value
-      }));
-    } catch {
-      preferencesSaved = false;
-    }
+    profileFirstName.value = profile.firstName || "";
+    profileLastName.value = profile.lastName || "";
+    profileJobTitle.value = profile.jobTitle || "";
+    profileTimezone.value = profile.timezone || "";
 
     const file = document.querySelector("#passport-file").files[0];
     if (file) {
@@ -673,12 +661,7 @@ document.querySelector("#profile-form").addEventListener("submit", async (event)
       document.querySelector("#passport-file").value = "";
       document.querySelector("#upload-file-name").textContent = file.name;
     }
-    showToast(
-      preferencesSaved
-        ? profile.message || "Your profile has been saved."
-        : "Your name was saved, but role and timezone could not be saved on this device.",
-      preferencesSaved ? "success" : "error"
-    );
+    showToast("Profile updated successfully!", "success");
   } catch (error) {
     showToast(error.message || "Could not save your profile.", "error");
   } finally {

@@ -761,7 +761,7 @@ async function getProfile(request, response) {
 
   const results = await supabaseRequest(accountQueryByMatric(
     session.matric,
-    "name,matric,sex,lga,state_of_origin,date_of_birth"
+    "name,matric,email,sex,lga,state_of_origin,date_of_birth,first_name,last_name,job_title,timezone"
   ));
   const profile = Array.isArray(results) ? results[0] : null;
   if (!profile) {
@@ -769,12 +769,107 @@ async function getProfile(request, response) {
     return;
   }
   sendJson(response, 200, {
-    name: profile.name,
+    name: profile.name || "",
     matric: profile.matric,
+    email: profile.email || "",
+    firstName: profile.first_name || "",
+    lastName: profile.last_name || "",
+    jobTitle: profile.job_title || "",
+    timezone: profile.timezone || "",
     sex: profile.sex || "",
     lga: profile.lga || "",
     stateOfOrigin: profile.state_of_origin || "",
     dateOfBirth: profile.date_of_birth || ""
+  });
+}
+
+async function saveUniversalProfile(request, response) {
+  const session = await getCurrentSession(request);
+  if (!session) {
+    sendJson(response, 401, { message: "Please log in to save your profile." });
+    return;
+  }
+
+  const body = await readJsonBody(request);
+  const firstName = typeof body.firstName === "string" ? body.firstName.trim() : "";
+  const lastName = typeof body.lastName === "string" ? body.lastName.trim() : "";
+  const jobTitle = typeof body.jobTitle === "string" ? body.jobTitle.trim() : "";
+  const timezone = typeof body.timezone === "string" ? body.timezone.trim() : "";
+  if (!firstName || firstName.length > 100 || lastName.length > 100) {
+    throw new HttpError(400, "Enter a valid first and last name.");
+  }
+  if (jobTitle.length > 120 || timezone.length > 64) {
+    throw new HttpError(400, "Job title or timezone is too long.");
+  }
+  if (timezone) {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+    } catch {
+      throw new HttpError(400, "Select a valid timezone.");
+    }
+  }
+
+  const name = [firstName, lastName].filter(Boolean).join(" ");
+  const escapedMatric = session.matric.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const query = new URLSearchParams({
+    matric: `eq."${escapedMatric}"`,
+    select: "name,matric,email,first_name,last_name,job_title,timezone"
+  });
+  const updated = await supabaseRequest(`accounts?${query}`, {
+    method: "PATCH",
+    body: {
+      name,
+      first_name: firstName,
+      last_name: lastName,
+      job_title: jobTitle,
+      timezone
+    },
+    prefer: "return=representation"
+  });
+  if (!Array.isArray(updated) || updated.length !== 1) {
+    throw new HttpError(404, "Account details could not be saved.");
+  }
+
+  sendJson(response, 200, {
+    message: "Profile updated successfully!",
+    name: updated[0].name || name,
+    matric: updated[0].matric,
+    email: updated[0].email || "",
+    firstName: updated[0].first_name || "",
+    lastName: updated[0].last_name || "",
+    jobTitle: updated[0].job_title || "",
+    timezone: updated[0].timezone || ""
+  });
+}
+
+async function logOut(request, response) {
+  const sessionId = getSessionId(request);
+  if (!/^[a-f0-9]{64}$/.test(sessionId)) {
+    sendJson(response, 200, { message: "Logged out." }, {
+      "Set-Cookie": clearSessionCookie()
+    });
+    return;
+  }
+
+  const sessionHash = createHash("sha256").update(sessionId).digest("hex");
+  const query = new URLSearchParams({ session_hash: `eq.${sessionHash}` });
+  try {
+    await supabaseRequest(`sessions?${query}`, {
+      method: "DELETE",
+      prefer: "return=minimal"
+    });
+  } catch (error) {
+    if (!(error instanceof HttpError) && !(error instanceof SupabaseError)) {
+      throw error;
+    }
+    sendJson(response, 503, { message: "Your session could not be invalidated. Please try again." }, {
+      "Set-Cookie": clearSessionCookie()
+    });
+    return;
+  }
+
+  sendJson(response, 200, { message: "Logged out." }, {
+    "Set-Cookie": clearSessionCookie()
   });
 }
 
@@ -1004,6 +1099,10 @@ const server = http.createServer(async (request, response) => {
       await logIn(request, response);
       return;
     }
+    if (pathname === "/api/logout" && request.method === "POST") {
+      await logOut(request, response);
+      return;
+    }
     if (pathname === "/api/password-reset/request" && request.method === "POST") {
       await requestPasswordReset(request, response);
       return;
@@ -1018,6 +1117,10 @@ const server = http.createServer(async (request, response) => {
     }
     if (pathname === "/api/profile" && request.method === "PATCH") {
       await saveProfile(request, response);
+      return;
+    }
+    if (pathname === "/api/profile" && request.method === "POST") {
+      await saveUniversalProfile(request, response);
       return;
     }
     if (pathname === "/api/profile/passport" && request.method === "GET") {

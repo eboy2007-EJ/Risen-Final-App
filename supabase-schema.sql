@@ -6,6 +6,10 @@ CREATE TABLE IF NOT EXISTS public.accounts (
   lga text NOT NULL DEFAULT '',
   state_of_origin text NOT NULL DEFAULT '',
   date_of_birth text NOT NULL DEFAULT '',
+  first_name text NOT NULL DEFAULT '',
+  last_name text NOT NULL DEFAULT '',
+  job_title text NOT NULL DEFAULT '',
+  timezone text NOT NULL DEFAULT '',
   salt text NOT NULL,
   password_hash text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
@@ -16,7 +20,11 @@ ALTER TABLE public.accounts
   ADD COLUMN IF NOT EXISTS sex text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS lga text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS state_of_origin text NOT NULL DEFAULT '',
-  ADD COLUMN IF NOT EXISTS date_of_birth text NOT NULL DEFAULT '';
+  ADD COLUMN IF NOT EXISTS date_of_birth text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS first_name text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS last_name text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS job_title text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS timezone text NOT NULL DEFAULT '';
 
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_email_unique_idx
   ON public.accounts (lower(email))
