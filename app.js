@@ -189,6 +189,7 @@ async function submitAuthForm(form, endpoint, payload, pendingText) {
     const dashboardUser = endpoint === "/api/signup"
       ? {
           ...user,
+          name: user.name || payload.name,
           email: user.email || payload.email
         }
       : user;
@@ -237,10 +238,13 @@ document.querySelector("#back-to-login").addEventListener("click", () => switchA
 document.querySelector("#back-to-login-from-code").addEventListener("click", () => switchAuthMode("login"));
 resetForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 15000);
   setBusy(resetForm, true, "Sending code…");
   try {
     const data = await requestJson("/api/password-reset/request", {
       method: "POST",
+      signal: controller.signal,
       body: JSON.stringify({ email: new FormData(resetForm).get("email") })
     });
     const email = new FormData(resetForm).get("email");
@@ -251,8 +255,14 @@ resetForm.addEventListener("submit", async (event) => {
     document.querySelector("#reset-code").focus();
     showToast(data.message || "If an account exists for this email, a reset code has been sent.");
   } catch (error) {
-    showToast(error.message || "Unable to send a reset code.", "error");
+    showToast(
+      controller.signal.aborted
+        ? "Request timed out. Please try again."
+        : error.message || "Unable to send a reset code.",
+      "error"
+    );
   } finally {
+    window.clearTimeout(timeoutId);
     setBusy(resetForm, false);
   }
 });
