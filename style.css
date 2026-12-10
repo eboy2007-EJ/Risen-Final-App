@@ -221,22 +221,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .profile-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 17px 18px; }
 .form-field { display: flex; min-width: 0; flex-direction: column; }
 .form-field label { margin-bottom: 7px; color: #aebbd7; font-size: 10px; font-weight: 600; }
-.optional { color: #6c7b9b; font-weight: 400; }
 .form-field input, .form-field select { width: 100%; height: 40px; padding: 0 11px; border: 1px solid rgba(137, 161, 212, .15); border-radius: 6px; outline: none; background: rgba(5, 14, 32, .42); color: #e4ebfa; font-size: 10px; transition: .2s; }
 .form-field select { color-scheme: dark; }
 .form-field input:disabled { color: #72809f; cursor: not-allowed; }
-.form-field input[type="date"] { color-scheme: dark; }
 .field-hint { margin-top: 5px; color: #697998; font-size: 8px; }
-.upload-title { margin-top: 29px; margin-bottom: 13px; }
-.upload-box { position: relative; display: flex; min-height: 152px; align-items: center; justify-content: center; flex-direction: column; overflow: hidden; border: 1px dashed rgba(131, 160, 220, .32); border-radius: 8px; background: rgba(7, 17, 39, .38); cursor: pointer; transition: border-color .18s, background .18s; }
-.upload-box:hover, .upload-box.dragging { border-color: #709cff; background: rgba(50, 87, 158, .1); }
+.upload-box { position: relative; display: flex; width: fit-content; align-items: center; flex-direction: column; margin-top: 25px; cursor: pointer; }
 .upload-box > input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.upload-icon { display: grid; width: 31px; height: 31px; margin-bottom: 9px; place-items: center; border: 1px solid rgba(125, 161, 235, .24); border-radius: 9px; background: rgba(71, 115, 205, .14); color: #9cbcff; font-size: 17px; }
-.upload-box > strong { color: #c6d2e9; font-size: 10px; font-weight: 500; }
-.upload-box > strong span { color: #8db4ff; font-weight: 600; }
-.upload-box > small { margin-top: 6px; color: #7281a1; font-size: 8px; }
-.upload-file-name { max-width: 80%; margin-top: 6px; overflow: hidden; color: #91b5ff; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
-.upload-preview { position: absolute; inset: 0; background: center / cover no-repeat; opacity: .22; }
+.upload-box > input:focus-visible + .profile-picture-circle { outline: 2px solid var(--blue-bright); outline-offset: 3px; }
+.profile-picture-circle { position: relative; display: grid; width: 104px; height: 104px; place-items: center; overflow: visible; border: 1px solid rgba(125, 161, 235, .35); border-radius: 50%; background: linear-gradient(145deg, #1a3261, #0b1732); box-shadow: 0 8px 26px rgba(0, 0, 0, .24), 0 0 22px rgba(65, 113, 215, .12); transition: border-color .2s, box-shadow .2s; }
+.upload-box:hover .profile-picture-circle, .upload-box.dragging .profile-picture-circle { border-color: #709cff; box-shadow: 0 0 0 4px rgba(77, 130, 244, .1), 0 0 25px rgba(74, 126, 238, .2); }
+.profile-picture-placeholder { color: #b7cbf2; font-family: var(--font-display); font-size: 34px; font-weight: 700; }
+.camera-icon { position: absolute; right: -2px; bottom: 1px; z-index: 2; display: grid; width: 32px; height: 32px; place-items: center; border: 2px solid #0d1b3e; border-radius: 50%; background: #5485ed; color: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .28); }
+.camera-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
+.profile-picture-label { margin-top: 10px; color: #a9c5ff; font-size: 9px; font-weight: 600; }
+.upload-file-name { max-width: 150px; margin-top: 5px; overflow: hidden; color: #91b5ff; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.upload-preview { position: absolute; z-index: 1; inset: 0; border-radius: 50%; background: center / cover no-repeat; }
 .form-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
 .save-hint { color: #71809f; font-size: 9px; }
 .save-profile-button { min-height: 38px; padding: 0 13px; border-radius: 6px; font-size: 10px; }

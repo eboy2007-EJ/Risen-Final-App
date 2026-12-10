@@ -8,6 +8,10 @@ const signupEmailInput = document.querySelector("#signup-email");
 const signupPasswordInput = document.querySelector("#signup-password");
 const signupExistingMessage = document.querySelector("#signup-existing-message");
 const signupSubmitLabel = document.querySelector("#signup-submit-label");
+const profileFirstName = document.querySelector("#profile-first-name");
+const profileLastName = document.querySelector("#profile-last-name");
+const profileJobTitle = document.querySelector("#profile-job-title");
+const profileTimezone = document.querySelector("#profile-timezone");
 const resetForm = document.querySelector("#reset-form");
 const confirmResetForm = document.querySelector("#confirm-reset-form");
 const toastRegion = document.querySelector("#toast-region");
@@ -91,6 +95,37 @@ function setSignupLoginMode(enabled, email = "") {
   signupPasswordInput.autocomplete = enabled ? "current-password" : "new-password";
 }
 
+function splitProfileName(name = "") {
+  const [firstName = "", ...lastNameParts] = name.trim().split(/\s+/);
+  return { firstName, lastName: lastNameParts.join(" ") };
+}
+
+function localProfilePreferencesKey(email) {
+  return `risen-profile-preferences:${encodeURIComponent(email.trim().toLowerCase())}`;
+}
+
+function loadLocalProfilePreferences(email) {
+  if (!email) return {};
+  try {
+    const saved = localStorage.getItem(localProfilePreferencesKey(email));
+    if (!saved) return {};
+    const preferences = JSON.parse(saved);
+    return preferences && typeof preferences === "object" ? preferences : {};
+  } catch {
+    showToast("Saved role and timezone preferences could not be read.", "error");
+    return {};
+  }
+}
+
+function updateProfileNameDisplay(name) {
+  const { firstName } = splitProfileName(name);
+  const initial = firstName.charAt(0).toUpperCase() || "N";
+  document.querySelector("#profile-name").textContent = firstName || "there";
+  document.querySelector("#profile-avatar").firstChild.textContent = initial;
+  document.querySelector("#top-avatar").textContent = initial;
+  document.querySelector(".profile-picture-placeholder").textContent = initial;
+}
+
 function isExistingEmailError(error) {
   const message = String(error?.message || "");
   return /(?:email|user).{0,50}(?:already exists|already registered)/i.test(message) ||
@@ -145,20 +180,12 @@ function showDashboard(user) {
   authScreen.classList.add("hidden");
   dashboard.classList.remove("hidden");
   const name = user.name || "there";
-  document.querySelector("#profile-name").textContent = name.split(/\s+/)[0];
   document.querySelector("#profile-email").textContent = user.email || "Your personal space is ready when you are.";
-  document.querySelector("#profile-avatar").firstChild.textContent = name.trim().charAt(0).toUpperCase() || "N";
-  document.querySelector("#top-avatar").textContent = name.trim().charAt(0).toUpperCase() || "N";
-  document.querySelector("#profile-full-name").value = user.name || "";
+  updateProfileNameDisplay(name);
+  const { firstName, lastName } = splitProfileName(user.name || "");
+  profileFirstName.value = firstName;
+  profileLastName.value = lastName;
   document.querySelector("#profile-email-display").value = user.email || "";
-  if (user.sex) document.querySelector("#profile-sex").value = user.sex;
-  if (user.lga) document.querySelector("#profile-lga").value = user.lga;
-  if (user.stateOfOrigin) document.querySelector("#profile-state").value = user.stateOfOrigin;
-  if (user.dateOfBirth) {
-    document.querySelector("#profile-dob").value = user.dateOfBirth.length === 8
-      ? `${user.dateOfBirth.slice(0, 4)}-${user.dateOfBirth.slice(4, 6)}-${user.dateOfBirth.slice(6, 8)}`
-      : user.dateOfBirth;
-  }
   switchTab("home");
   loadProfile();
 }
@@ -207,13 +234,20 @@ function switchTab(tabName) {
 async function loadProfile() {
   try {
     const profile = await requestJson("/api/profile");
-    document.querySelector("#profile-full-name").value = profile.name || currentUser.name || "";
-    document.querySelector("#profile-sex").value = profile.sex || "";
-    document.querySelector("#profile-lga").value = profile.lga || "";
-    document.querySelector("#profile-state").value = profile.stateOfOrigin || "";
-    document.querySelector("#profile-dob").value = profile.dateOfBirth
-      ? `${profile.dateOfBirth.slice(0, 4)}-${profile.dateOfBirth.slice(4, 6)}-${profile.dateOfBirth.slice(6, 8)}`
-      : "";
+    currentUser = { ...currentUser, ...profile };
+    const name = profile.name || currentUser.name || "";
+    const { firstName, lastName } = splitProfileName(name);
+    profileFirstName.value = firstName;
+    profileLastName.value = lastName;
+    updateProfileNameDisplay(name);
+    const preferences = loadLocalProfilePreferences(currentUser.email);
+    profileJobTitle.value = typeof preferences.jobTitle === "string" ? preferences.jobTitle : "";
+    if (
+      typeof preferences.timezone === "string" &&
+      Array.from(profileTimezone.options).some((option) => option.value === preferences.timezone)
+    ) {
+      profileTimezone.value = preferences.timezone;
+    }
     const passportResponse = await fetch("/api/profile/passport", { credentials: "same-origin" });
     if (passportResponse.ok) {
       const imageUrl = URL.createObjectURL(await passportResponse.blob());
@@ -223,7 +257,7 @@ async function loadProfile() {
       preview.dataset.objectUrl = imageUrl;
     } else if (passportResponse.status !== 404) {
       const error = await passportResponse.json().catch(() => ({}));
-      throw new Error(error.message || "Could not load your passport photo.");
+      throw new Error(error.message || "Could not load your profile picture.");
     }
   } catch (error) {
     showToast(error.message || "Could not load your profile.", "error");
@@ -476,7 +510,7 @@ document.querySelectorAll("[data-action]").forEach((button) => {
     switch (button.dataset.action) {
       case "edit-profile":
         switchTab("info");
-        document.querySelector("#profile-full-name").focus();
+        profileFirstName.focus();
         break;
       case "change-password":
         showResetForm();
@@ -525,25 +559,35 @@ document.querySelector("#profile-form").addEventListener("submit", async (event)
   const submitButton = form.querySelector('button[type="submit"]');
   submitButton.disabled = true;
   try {
+    const name = [profileFirstName.value.trim(), profileLastName.value.trim()]
+      .filter(Boolean)
+      .join(" ");
     const body = {
-      name: document.querySelector("#profile-full-name").value.trim(),
-      sex: document.querySelector("#profile-sex").value,
-      lga: document.querySelector("#profile-lga").value.trim(),
-      stateOfOrigin: document.querySelector("#profile-state").value.trim(),
-      dateOfBirth: document.querySelector("#profile-dob").value.replaceAll("-", "")
+      name,
+      sex: currentUser.sex || "",
+      lga: currentUser.lga || "",
+      stateOfOrigin: currentUser.stateOfOrigin || "",
+      dateOfBirth: currentUser.dateOfBirth || ""
     };
     const profile = await requestJson("/api/profile", {
       method: "PATCH",
       body: JSON.stringify(body)
     });
     currentUser = { ...currentUser, ...profile };
-    document.querySelector("#profile-name").textContent = (profile.name || "there").split(/\s+/)[0];
-    document.querySelector("#profile-avatar").firstChild.textContent = profile.name.trim().charAt(0).toUpperCase();
-    document.querySelector("#top-avatar").textContent = profile.name.trim().charAt(0).toUpperCase();
+    updateProfileNameDisplay(profile.name || name);
+    let preferencesSaved = true;
+    try {
+      localStorage.setItem(localProfilePreferencesKey(currentUser.email), JSON.stringify({
+        jobTitle: profileJobTitle.value.trim(),
+        timezone: profileTimezone.value
+      }));
+    } catch {
+      preferencesSaved = false;
+    }
 
     const file = document.querySelector("#passport-file").files[0];
     if (file) {
-      if (file.size > 10 * 1024 * 1024) throw new Error("Passport pictures must be 10 MB or smaller.");
+      if (file.size > 10 * 1024 * 1024) throw new Error("Profile pictures must be 10 MB or smaller.");
       const uploadResponse = await fetch("/api/profile/passport", {
         method: "PUT",
         credentials: "same-origin",
@@ -554,9 +598,9 @@ document.querySelector("#profile-form").addEventListener("submit", async (event)
       try {
         uploadData = await uploadResponse.json();
       } catch {
-        throw new Error("The server returned an unreadable passport upload response.");
+        throw new Error("The server returned an unreadable profile picture upload response.");
       }
-      if (!uploadResponse.ok) throw new Error(uploadData.message || "Could not upload your passport photo.");
+      if (!uploadResponse.ok) throw new Error(uploadData.message || "Could not upload your profile picture.");
       const preview = document.querySelector("#upload-preview");
       if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
       const objectUrl = URL.createObjectURL(file);
@@ -566,7 +610,12 @@ document.querySelector("#profile-form").addEventListener("submit", async (event)
       document.querySelector("#passport-file").value = "";
       document.querySelector("#upload-file-name").textContent = file.name;
     }
-    showToast(profile.message || "Your profile has been saved.");
+    showToast(
+      preferencesSaved
+        ? profile.message || "Your profile has been saved."
+        : "Your name was saved, but role and timezone could not be saved on this device.",
+      preferencesSaved ? "success" : "error"
+    );
   } catch (error) {
     showToast(error.message || "Could not save your profile.", "error");
   } finally {
@@ -596,7 +645,7 @@ uploadBox.addEventListener("drop", (event) => {
   const [file] = event.dataTransfer.files;
   if (!file) return;
   if (!file.type.startsWith("image/")) {
-    showToast("Choose a valid image file for your passport photo.", "error");
+    showToast("Choose a valid image file for your profile picture.", "error");
     return;
   }
   const transfer = new DataTransfer();
