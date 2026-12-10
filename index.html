@@ -122,15 +122,15 @@
           <button class="button button-primary auth-submit" type="submit"><span>Reset password</span><span class="button-arrow" aria-hidden="true">→</span></button>
         </form>
       </section>
-      <p class="auth-legal">© <span id="current-year"></span> Northstar. Built for your next chapter.</p>
+      <p class="auth-legal">© <span id="current-year"></span> Risen Logins. Built for your next chapter.</p>
     </main>
 
     <div id="dashboard-box" class="hidden">
       <div class="app-shell">
         <aside class="sidebar" id="sidebar" aria-label="Main navigation">
-          <a class="brand sidebar-brand" href="#" aria-label="Northstar home" data-tab-link="home">
+          <a class="brand sidebar-brand" href="#" aria-label="Risen Logins home" data-tab-link="home">
             <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
-            <span>northstar<span class="brand-period">.</span></span>
+            <span>Risen Logins<span class="brand-period">.</span></span>
           </a>
           <div class="sidebar-caption">WORKSPACE</div>
           <nav class="side-nav">
@@ -138,12 +138,13 @@
             <button class="nav-link" type="button" data-tab="info"><span class="nav-icon">◉</span>Personal info</button>
             <div class="nav-divider"></div>
             <button class="nav-link" type="button" data-tab="preferences"><span class="nav-icon">⚙</span>Preferences</button>
+            <button class="nav-link" type="button" data-tab="about"><span class="nav-icon">⌘</span>About / Tech Stack</button>
             <button class="nav-link" type="button" data-tab="privacy"><span class="nav-icon">◇</span>Privacy</button>
           </nav>
           <div class="sidebar-bottom">
-            <div class="sidebar-help"><span class="help-icon">✳</span><div><strong>Need a hand?</strong><small>We're here for you.</small></div><span class="help-arrow">↗</span></div>
+            <div class="sidebar-help"><span class="help-icon">✳</span><div><strong>Need Help?</strong><small>We're here for you.</small></div><span class="help-arrow">↗</span></div>
             <button class="nav-link logout-link" id="logout-button" type="button"><span class="nav-icon">↪</span>Log out</button>
-            <div class="sidebar-version">NORTHSTAR · YOUR SPACE</div>
+            <div class="sidebar-version">Risen Logins · YOUR SPACE</div>
           </div>
         </aside>
         <button class="sidebar-backdrop" id="sidebar-backdrop" type="button" aria-label="Close navigation"></button>
@@ -182,15 +183,20 @@
                   <div class="card-glow"></div>
                 </article>
                 <article class="metric-card score-card">
-                  <div class="metric-top"><span class="metric-icon blue-icon">✧</span><span class="metric-label">SECURITY SCORE</span><span class="score-change">↗ 12%</span></div>
-                  <div class="score-main"><strong>84</strong><span>/ 100</span><div class="score-ring"><span>84</span></div></div>
-                  <div class="metric-foot">Nice work. A few steps can make it even better.</div>
+                  <div class="metric-top"><span class="metric-icon blue-icon">✧</span><span class="metric-label">SECURITY SCORE</span><span class="score-change">● Strong</span></div>
+                  <div class="metric-main"><strong>Strong</strong><span class="pill pill-blue">Well protected</span><div class="score-ring"><span>✓</span></div></div>
+                  <div class="metric-foot">Your account is in good shape.</div>
                   <div class="score-progress"><span></span></div>
+                </article>
+                <article class="metric-card last-login-card">
+                  <div class="metric-top"><span class="metric-icon purple-icon">◷</span><span class="metric-label">LAST LOGIN</span><span class="metric-menu">···</span></div>
+                  <div class="metric-main"><strong>Just now</strong></div>
+                  <div class="metric-foot">This device · Current session</div>
                 </article>
                 <article class="metric-card activity-card">
                   <div class="metric-top"><span class="metric-icon purple-icon">↗</span><span class="metric-label">RECENT ACTIVITY</span><button class="subtle-link" type="button" data-tab-link="privacy">View all <span>→</span></button></div>
                   <div class="activity-row"><span class="activity-symbol">⌕</span><div><strong>Signed in successfully</strong><small>Just now · This device</small></div><span class="activity-check">✓</span></div>
-                  <div class="activity-row"><span class="activity-symbol">◇</span><div><strong>Account created</strong><small>Your Northstar journey began</small></div><span class="activity-check">✓</span></div>
+                  <div class="activity-row"><span class="activity-symbol">◇</span><div><strong>Account created</strong><small>Your Risen Logins journey began</small></div><span class="activity-check">✓</span></div>
                 </article>
               </div>
               <div class="content-grid">
@@ -208,7 +214,7 @@
                   <div class="welcome-star">✦</div>
                 </section>
               </div>
-              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Northstar</span></footer>
+              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Risen Logins</span></footer>
             </section>
 
             <section id="tab-info" class="tab-panel hidden" aria-labelledby="info-title">
@@ -221,42 +227,81 @@
                   <div class="form-field"><label for="profile-lga">Local government area <span class="optional">(optional)</span></label><input id="profile-lga" name="lga" placeholder="e.g. Ikeja"></div>
                   <div class="form-field"><label for="profile-state">State of origin <span class="optional">(optional)</span></label><input id="profile-state" name="stateOfOrigin" placeholder="e.g. Lagos"></div>
                   <div class="form-field"><label for="profile-dob">Date of birth <span class="optional">(optional)</span></label><input id="profile-dob" name="dateOfBirth" type="date" autocomplete="bday"></div>
-                  <div class="form-field"><label for="profile-email-display">Email address</label><input id="profile-email-display" type="email" disabled aria-describedby="email-note"><small id="email-note" class="field-hint">Email is linked to your account.</small></div>
+                  <div class="form-field"><label for="profile-email-display">Email address</label><input id="profile-email-display" type="email" disabled readonly aria-describedby="email-note"><small id="email-note" class="field-hint">Email is linked to your account.</small></div>
                 </div>
                 <div class="form-section-title upload-title"><span class="form-section-icon">▧</span><div><strong>Passport photograph</strong><small>A clear, recent photo helps identify your profile.</small></div></div>
                 <label class="upload-box" id="upload-box" for="passport-file">
                   <input id="passport-file" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/bmp,image/avif">
                   <span class="upload-preview hidden" id="upload-preview"></span>
-                  <span class="upload-icon">↑</span><strong>Drop your photo here, or <span>browse</span></strong><small>JPG, PNG, GIF or WEBP · Max 10 MB</small>
+                  <span class="upload-icon">↑</span><strong>Drop your photo here, or <span>browse</span></strong><small>JPG, PNG, GIF or WEBP - Max 10 MB</small>
                   <span class="upload-file-name" id="upload-file-name"></span>
                 </label>
                 <div class="form-actions"><span class="save-hint">Your details are stored securely.</span><button class="button button-primary save-profile-button" type="submit">Save changes <span>→</span></button></div>
               </form>
-              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Northstar</span></footer>
+              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Risen Logins</span></footer>
             </section>
 
             <section id="tab-preferences" class="tab-panel hidden" aria-labelledby="preferences-title">
-              <div class="section-heading"><div><span class="section-kicker">YOUR EXPERIENCE</span><h2 id="preferences-title">Preferences</h2><p>Make Northstar work the way you do.</p></div></div>
+              <div class="section-heading"><div><span class="section-kicker">YOUR EXPERIENCE</span><h2 id="preferences-title">Preferences</h2><p>Make Risen Logins work the way you do.</p></div></div>
               <div class="settings-card">
-                <div class="settings-row"><div class="settings-icon">◐</div><div class="settings-copy"><strong>Appearance</strong><small>Choose the look that feels right for you.</small></div><span class="settings-value">Dark <span>⌄</span></span></div>
-                <div class="settings-row"><div class="settings-icon">◷</div><div class="settings-copy"><strong>Time zone</strong><small>Used to display dates and activity.</small></div><span class="settings-value">Africa / Lagos <span>⌄</span></span></div>
-                <div class="settings-row"><div class="settings-icon">✉</div><div class="settings-copy"><strong>Email updates</strong><small>Occasional updates about your account.</small></div><label class="toggle-control"><input type="checkbox" checked aria-label="Email updates"><span></span></label></div>
-                <div class="settings-row"><div class="settings-icon">✧</div><div class="settings-copy"><strong>Product tips</strong><small>Helpful ideas for getting the most out of Northstar.</small></div><label class="toggle-control"><input type="checkbox" aria-label="Product tips"><span></span></label></div>
+                <div class="settings-row"><div class="settings-icon">◐</div><div class="settings-copy"><strong>Dark Mode</strong><small>Keep your workspace easy on the eyes.</small></div><label class="toggle-control"><input type="checkbox" checked aria-label="Dark Mode"><span></span></label></div>
+                <div class="settings-row"><div class="settings-icon">✉</div><div class="settings-copy"><strong>Email Notifications</strong><small>Receive important updates about your account.</small></div><label class="toggle-control"><input type="checkbox" checked aria-label="Email Notifications"><span></span></label></div>
+                <div class="settings-row"><div class="settings-icon">◇</div><div class="settings-copy"><strong>Two-Factor Authentication</strong><small>Add another layer of protection to your account.</small></div><label class="toggle-control"><input type="checkbox" aria-label="Two-Factor Authentication"><span></span></label></div>
               </div>
               <div class="settings-note"><span>✦</span><p>Your preferences are saved on this device. More ways to personalize your account are coming soon.</p></div>
-              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Northstar</span></footer>
+              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Risen Logins</span></footer>
+            </section>
+
+            <section id="tab-about" class="tab-panel hidden" aria-labelledby="about-title">
+              <div class="section-heading"><div><span class="section-kicker">BUILT WITH CARE</span><h2 id="about-title">About Risen Logins</h2><p>A closer look at the technology behind your space.</p></div></div>
+              <section class="about-stack-card">
+                <div class="card-heading"><div><span class="section-kicker">THE FOUNDATION</span><h3>Technology stack</h3></div><span class="sparkle">✧</span></div>
+                <div class="tech-stack-grid">
+                  <article class="tech-card"><span class="tech-icon tech-supabase">S</span><div><strong>Supabase</strong><small>Database &amp; authentication</small></div><span class="tech-status">CONNECTED</span></article>
+                  <article class="tech-card"><span class="tech-icon tech-node">N</span><div><strong>Node.js</strong><small>Server runtime</small></div><span class="tech-status">SERVER</span></article>
+                  <article class="tech-card"><span class="tech-icon tech-js">JS</span><div><strong>JavaScript</strong><small>Application logic</small></div><span class="tech-status">CLIENT</span></article>
+                  <article class="tech-card"><span class="tech-icon tech-html">5</span><div><strong>HTML5 / CSS3</strong><small>Interface &amp; styling</small></div><span class="tech-status">FRONTEND</span></article>
+                </div>
+              </section>
+              <section class="system-info-card">
+                <div class="card-heading"><div><span class="section-kicker">ENVIRONMENT</span><h3>System information</h3></div></div>
+                <div class="system-info-grid">
+                  <div><small>DATABASE</small><strong>Supabase (PostgreSQL)</strong></div>
+                  <div><small>SERVER</small><strong>Node.js</strong></div>
+                  <div><small>INTERFACE</small><strong>HTML5 · CSS3 · JavaScript</strong></div>
+                  <div><small>STATUS</small><strong><i class="system-status-dot"></i> Operational</strong></div>
+                </div>
+              </section>
+              <section class="docs-demo-card">
+                <div class="docs-demo-copy"><span class="section-kicker">TAKE A CLOSER LOOK</span><h3>Documentation &amp; Demo</h3><p>Explore the project overview and see the application in action.</p></div>
+                <button class="button button-primary live-demo-button" id="view-live-demo" type="button">View Live Demo <span>↗</span></button>
+              </section>
+              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Risen Logins</span></footer>
             </section>
 
             <section id="tab-privacy" class="tab-panel hidden" aria-labelledby="privacy-title">
               <div class="section-heading"><div><span class="section-kicker">YOUR PEACE OF MIND</span><h2 id="privacy-title">Privacy &amp; security</h2><p>You’re in control of your information.</p></div></div>
               <div class="privacy-hero"><div class="privacy-shield">◇</div><div><span class="section-kicker">YOUR ACCOUNT IS PROTECTED</span><h3>Privacy comes first.</h3><p>Your information is private and is only used to support your account.</p></div><span class="privacy-check">✓</span></div>
-              <div class="settings-card privacy-settings">
-                <div class="settings-row"><div class="settings-icon">⌑</div><div class="settings-copy"><strong>Password</strong><small>Change your password to keep your account safe.</small></div><button class="outline-button" type="button" data-action="change-password">Update password <span>→</span></button></div>
-                <div class="settings-row"><div class="settings-icon">▣</div><div class="settings-copy"><strong>Active sessions</strong><small>Review and manage devices signed in to your account.</small></div><button class="outline-button" type="button" data-action="manage-devices">Manage devices <span>→</span></button></div>
-                <div class="settings-row"><div class="settings-icon">◉</div><div class="settings-copy"><strong>Personal data</strong><small>View and update the details connected to your account.</small></div><button class="outline-button" type="button" data-tab-link="info">View profile <span>→</span></button></div>
+              <div class="privacy-layout">
+                <section class="privacy-accordions" aria-label="Privacy details">
+                  <details class="privacy-accordion" open><summary><span class="accordion-index">01</span><span>Information stored</span><span class="accordion-chevron">⌄</span></summary><div class="accordion-content"><p>Your account stores the details you provide, including your name, email, profile information, and secure sign-in records.</p></div></details>
+                  <details class="privacy-accordion"><summary><span class="accordion-index">02</span><span>How information is used</span><span class="accordion-chevron">⌄</span></summary><div class="accordion-content"><p>Your information is used to manage your account, protect access, and provide the features available in this application.</p></div></details>
+                  <details class="privacy-accordion"><summary><span class="accordion-index">03</span><span>Account controls</span><span class="accordion-chevron">⌄</span></summary><div class="accordion-content"><p>You can review and update your profile details at any time. Contact your administrator for account-level requests.</p></div></details>
+                </section>
+                <div class="privacy-action-cards">
+                  <section class="data-export-card">
+                    <span class="privacy-card-icon">↓</span><div class="privacy-card-copy"><span class="section-kicker">YOUR INFORMATION</span><h3>Data Export</h3><p>Request a copy of the information associated with your account.</p></div>
+                    <button class="outline-button" type="button" data-action="request-data-archive">Request Data Archive <span>→</span></button>
+                  </section>
+                  <section class="danger-zone-card">
+                    <div class="danger-zone-heading"><span class="danger-icon">!</span><div><span class="section-kicker">IRREVERSIBLE ACTIONS</span><h3>Danger Zone</h3></div></div>
+                    <p>Deleting your account permanently removes access to your profile and account data.</p>
+                    <button class="danger-button" type="button" data-action="delete-account">Delete Account</button>
+                  </section>
+                </div>
               </div>
               <div class="privacy-footnote"><span>ⓘ</span> For account assistance, please contact your administrator.</div>
-              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Northstar</span></footer>
+              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Risen Logins</span></footer>
             </section>
           </main>
         </div>

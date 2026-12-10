@@ -136,7 +136,13 @@ function showDashboard(user) {
 }
 
 function switchTab(tabName) {
-  const titles = { home: "Home", info: "Personal info", preferences: "Preferences", privacy: "Privacy" };
+  const titles = {
+    home: "Home",
+    info: "Personal info",
+    preferences: "Preferences",
+    about: "About / Tech Stack",
+    privacy: "Privacy"
+  };
   if (!titles[tabName]) return;
   document.querySelectorAll(".tab-panel").forEach((panel) => {
     const active = panel.id === `tab-${tabName}`;
@@ -331,10 +337,20 @@ document.querySelectorAll("[data-action]").forEach((button) => {
       case "manage-devices":
         showToast("Device management isn’t available from this account yet.", "error");
         break;
+      case "request-data-archive":
+        showToast("UI Preview: Backend integration required for this action.", "success");
+        break;
+      case "delete-account":
+        showToast("UI Preview: Backend integration required for this action.", "error");
+        break;
       default:
         showToast("That action isn’t available yet.", "error");
     }
   });
+});
+
+document.querySelector("#view-live-demo").addEventListener("click", () => {
+  showToast("The live demo link has not been configured yet.", "error");
 });
 
 document.querySelector("#logout-button").addEventListener("click", () => {
