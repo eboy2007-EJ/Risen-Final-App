@@ -100,10 +100,33 @@ if (loginSuccessEmail) {
     lastName: "",
     jobTitle: "",
     timezone: ""
-  }, false, false);
+  });
   updateProfileNameDisplay("", loginSuccessEmail);
   showToast("You’re signed in with Google.");
-  loadGoogleProfileQuietly(loginSuccessEmail);
+  window.setTimeout(async () => {
+    try {
+      const profile = await requestJson("/api/profile");
+      if (
+        isDemoMode ||
+        currentUser?.email?.toLowerCase() !== loginSuccessEmail.toLowerCase() ||
+        profile.email?.toLowerCase() !== loginSuccessEmail.toLowerCase()
+      ) {
+        return;
+      }
+
+      currentUser = { ...currentUser, ...profile };
+      profileFirstName.value = profile.firstName || "";
+      profileLastName.value = profile.lastName || "";
+      profileJobTitle.value = profile.jobTitle || "";
+      profileTimezone.value = profile.timezone || "";
+      if (profile.firstName || profile.lastName || profile.name) {
+        const displayName = profile.name || [profile.firstName, profile.lastName].filter(Boolean).join(" ");
+        updateProfileNameDisplay(displayName);
+      }
+    } catch (error) {
+      console.warn("Could not load optional Google profile details:", error);
+    }
+  }, 1000);
 }
 
 function setBusy(form, busy, pendingText) {
@@ -194,7 +217,7 @@ function closeSidebar() {
   document.querySelector("#menu-button").setAttribute("aria-expanded", "false");
 }
 
-function showDashboard(user, demo = false, loadProfileImmediately = true) {
+function showDashboard(user, demo = false) {
   currentUser = user;
   isDemoMode = demo;
   authScreen.classList.add("hidden");
@@ -217,7 +240,6 @@ function showDashboard(user, demo = false, loadProfileImmediately = true) {
     return;
   }
   switchTab("home");
-  if (loadProfileImmediately) loadProfile();
 }
 
 function switchTab(tabName) {
@@ -287,33 +309,6 @@ async function loadProfile() {
   }
 }
 
-function loadGoogleProfileQuietly(email) {
-  window.setTimeout(async () => {
-    try {
-      const profile = await requestJson("/api/profile");
-      if (
-        isDemoMode ||
-        currentUser?.email?.toLowerCase() !== email.toLowerCase() ||
-        profile.email?.toLowerCase() !== email.toLowerCase()
-      ) {
-        return;
-      }
-
-      currentUser = { ...currentUser, ...profile };
-      profileFirstName.value = profile.firstName || "";
-      profileLastName.value = profile.lastName || "";
-      profileJobTitle.value = profile.jobTitle || "";
-      profileTimezone.value = profile.timezone || "";
-      if (profile.firstName || profile.lastName || profile.name) {
-        const displayName = profile.name || [profile.firstName, profile.lastName].filter(Boolean).join(" ");
-        updateProfileNameDisplay(displayName);
-      }
-    } catch (error) {
-      console.warn("Could not load optional Google profile details:", error);
-    }
-  }, 1000);
-}
-
 async function submitAuthForm(form, endpoint, payload, pendingText) {
   setBusy(form, true, pendingText);
   try {
@@ -329,6 +324,7 @@ async function submitAuthForm(form, endpoint, payload, pendingText) {
         }
       : user;
     showDashboard(dashboardUser);
+    loadProfile();
     showToast(endpoint === "/api/signup" ? "Your account is ready. Welcome to Northstar." : "You’re signed in. Welcome back.");
   } catch (error) {
     if (

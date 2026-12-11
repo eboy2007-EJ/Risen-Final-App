@@ -400,13 +400,17 @@ async function createSessionCookie(matric, name, rememberMe) {
     },
     prefer: "return=minimal"
   });
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  return `session=${sessionId}; HttpOnly; SameSite=Lax; Path=/${cookieMaxAge}${secure}`;
+  const isProduction = process.env.NODE_ENV === "production";
+  const secure = isProduction ? "; Secure" : "";
+  const sameSite = isProduction ? "None" : "Lax";
+  return `session=${sessionId}; HttpOnly; SameSite=${sameSite}; Path=/${cookieMaxAge}${secure}`;
 }
 
 function clearSessionCookie() {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  return `session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`;
+  const isProduction = process.env.NODE_ENV === "production";
+  const secure = isProduction ? "; Secure" : "";
+  const sameSite = isProduction ? "None" : "Lax";
+  return `session=; HttpOnly; SameSite=${sameSite}; Path=/; Max-Age=0${secure}`;
 }
 
 async function checkAccount(request, response) {
