@@ -92,19 +92,18 @@ async function requestJson(url, options = {}) {
 
 const loginSuccessEmail = new URLSearchParams(window.location.search).get("login_success");
 if (loginSuccessEmail) {
-  window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
-  void (async () => {
-    try {
-      const profile = await requestJson("/api/profile");
-      if (profile.email?.toLowerCase() !== loginSuccessEmail.toLowerCase()) {
-        throw new Error("The Google sign-in session could not be verified.");
-      }
-      showDashboard(profile);
-      showToast("You’re signed in with Google.");
-    } catch (error) {
-      showToast(error.message || "Google sign-in could not be completed.", "error");
-    }
-  })();
+  window.history.replaceState({}, document.title, "/");
+  showDashboard({
+    name: "",
+    email: loginSuccessEmail,
+    firstName: "",
+    lastName: "",
+    jobTitle: "",
+    timezone: ""
+  }, false, false);
+  updateProfileNameDisplay("", loginSuccessEmail);
+  showToast("You’re signed in with Google.");
+  loadGoogleProfileQuietly(loginSuccessEmail);
 }
 
 function setBusy(form, busy, pendingText) {
@@ -136,9 +135,10 @@ function splitProfileName(name = "") {
   return { firstName, lastName: lastNameParts.join(" ") };
 }
 
-function updateProfileNameDisplay(name) {
+function updateProfileNameDisplay(name, avatarName = name) {
   const { firstName } = splitProfileName(name);
-  const initial = firstName.charAt(0).toUpperCase() || "N";
+  const { firstName: avatarFirstName } = splitProfileName(avatarName);
+  const initial = avatarFirstName.charAt(0).toUpperCase() || "N";
   document.querySelector("#profile-name").textContent = firstName || "there";
   document.querySelector("#profile-avatar").firstChild.textContent = initial;
   document.querySelector("#top-avatar").textContent = initial;
@@ -194,7 +194,7 @@ function closeSidebar() {
   document.querySelector("#menu-button").setAttribute("aria-expanded", "false");
 }
 
-function showDashboard(user, demo = false) {
+function showDashboard(user, demo = false, loadProfileImmediately = true) {
   currentUser = user;
   isDemoMode = demo;
   authScreen.classList.add("hidden");
@@ -208,6 +208,8 @@ function showDashboard(user, demo = false) {
   profileFirstName.value = firstName;
   profileLastName.value = lastName;
   profileEmailInput.value = user.email || "";
+  profileJobTitle.value = user.jobTitle || "";
+  profileTimezone.value = user.timezone || "";
   if (demo) {
     profileJobTitle.value = "Product Designer";
     profileTimezone.value = "UTC";
@@ -215,7 +217,7 @@ function showDashboard(user, demo = false) {
     return;
   }
   switchTab("home");
-  loadProfile();
+  if (loadProfileImmediately) loadProfile();
 }
 
 function switchTab(tabName) {
@@ -283,6 +285,33 @@ async function loadProfile() {
     }
     showToast(error.message || "Could not load your profile.", "error");
   }
+}
+
+function loadGoogleProfileQuietly(email) {
+  window.setTimeout(async () => {
+    try {
+      const profile = await requestJson("/api/profile");
+      if (
+        isDemoMode ||
+        currentUser?.email?.toLowerCase() !== email.toLowerCase() ||
+        profile.email?.toLowerCase() !== email.toLowerCase()
+      ) {
+        return;
+      }
+
+      currentUser = { ...currentUser, ...profile };
+      profileFirstName.value = profile.firstName || "";
+      profileLastName.value = profile.lastName || "";
+      profileJobTitle.value = profile.jobTitle || "";
+      profileTimezone.value = profile.timezone || "";
+      if (profile.firstName || profile.lastName || profile.name) {
+        const displayName = profile.name || [profile.firstName, profile.lastName].filter(Boolean).join(" ");
+        updateProfileNameDisplay(displayName);
+      }
+    } catch (error) {
+      console.warn("Could not load optional Google profile details:", error);
+    }
+  }, 1000);
 }
 
 async function submitAuthForm(form, endpoint, payload, pendingText) {
