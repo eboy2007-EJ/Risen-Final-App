@@ -666,13 +666,36 @@ async function googleFetchJson(url, options, operation) {
   return data;
 }
 
+function validateGoogleAccountRecord(account, email, source, requireEmailMatric = false) {
+  if (
+    !account ||
+    typeof account.matric !== "string" ||
+    !account.matric ||
+    (requireEmailMatric && account.matric !== email) ||
+    typeof account.email !== "string" ||
+    normalizeEmail(account.email) !== email ||
+    typeof account.name !== "string"
+  ) {
+    console.error("Supabase returned an incomplete Google account record:", {
+      source,
+      hasMatric: typeof account?.matric === "string" && account.matric.length > 0,
+      matricMatchesEmail: account?.matric === email,
+      hasEmail: typeof account?.email === "string",
+      hasName: typeof account?.name === "string" && Boolean(account.name)
+    });
+    throw new HttpError(502, "Google account details could not be confirmed by Supabase.");
+  }
+  return account;
+}
+
 async function findOrCreateGoogleAccount(userInfo) {
   const email = normalizeEmail(userInfo.email);
+  const accountColumns = "matric,email,name,first_name,last_name,job_title,timezone";
   let accounts = await supabaseRequest(
-    accountQueryByEmail(email, "matric,email,name,first_name,last_name,job_title,timezone")
+    accountQueryByEmail(email, accountColumns)
   );
   if (Array.isArray(accounts) && accounts.length > 0) {
-    return accounts[0];
+    return validateGoogleAccountRecord(accounts[0], email, "email lookup");
   }
 
   const displayName = typeof userInfo.name === "string" && userInfo.name.trim()
@@ -691,40 +714,47 @@ async function findOrCreateGoogleAccount(userInfo) {
     salt
   );
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const matric = `g${randomBytes(12).toString("hex")}`;
-    try {
-      const inserted = await supabaseRequest("accounts", {
-        method: "POST",
-        body: {
-          matric,
-          email,
-          name: displayName,
-          first_name: firstName,
-          last_name: lastName,
-          salt: salt.toString("hex"),
-          password_hash: passwordHash.toString("hex"),
-          created_at: new Date().toISOString()
-        },
-        prefer: "return=representation"
-      });
-      if (!Array.isArray(inserted) || inserted.length !== 1) {
-        throw new HttpError(502, "Google account could not be confirmed by Supabase.");
-      }
-      return inserted[0];
-    } catch (error) {
-      if (!(error instanceof SupabaseError) || error.status !== 409) {
-        throw error;
-      }
-      accounts = await supabaseRequest(
-        accountQueryByEmail(email, "matric,email,name,first_name,last_name,job_title,timezone")
-      );
+  let inserted;
+  try {
+    inserted = await supabaseRequest("accounts", {
+      method: "POST",
+      body: {
+        matric: email,
+        email,
+        name: displayName,
+        first_name: firstName,
+        last_name: lastName,
+        salt: salt.toString("hex"),
+        password_hash: passwordHash.toString("hex"),
+        created_at: new Date().toISOString()
+      },
+      prefer: "return=representation"
+    });
+  } catch (error) {
+    console.error("Supabase Google account INSERT failed:", {
+      status: error?.status,
+      code: error?.code,
+      detail: error?.detail,
+      message: error?.message,
+      stack: error?.stack
+    });
+    if (error instanceof SupabaseError && error.status === 409) {
+      accounts = await supabaseRequest(accountQueryByEmail(email, accountColumns));
       if (Array.isArray(accounts) && accounts.length > 0) {
-        return accounts[0];
+        return validateGoogleAccountRecord(accounts[0], email, "duplicate-email lookup");
       }
     }
+    throw error;
   }
-  throw new HttpError(409, "Google account could not be created due to a conflicting account record.");
+
+  if (!Array.isArray(inserted) || inserted.length !== 1) {
+    console.error("Supabase Google account INSERT returned an unexpected result:", {
+      resultType: Array.isArray(inserted) ? "array" : typeof inserted,
+      rowCount: Array.isArray(inserted) ? inserted.length : null
+    });
+    throw new HttpError(502, "Google account could not be confirmed by Supabase.");
+  }
+  return validateGoogleAccountRecord(inserted[0], email, "insert result", true);
 }
 
 async function finishGoogleSignIn(request, response, url) {
