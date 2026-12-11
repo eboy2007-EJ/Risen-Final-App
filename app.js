@@ -90,6 +90,23 @@ async function requestJson(url, options = {}) {
   return data;
 }
 
+const loginSuccessEmail = new URLSearchParams(window.location.search).get("login_success");
+if (loginSuccessEmail) {
+  window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
+  void (async () => {
+    try {
+      const profile = await requestJson("/api/profile");
+      if (profile.email?.toLowerCase() !== loginSuccessEmail.toLowerCase()) {
+        throw new Error("The Google sign-in session could not be verified.");
+      }
+      showDashboard(profile);
+      showToast("You’re signed in with Google.");
+    } catch (error) {
+      showToast(error.message || "Google sign-in could not be completed.", "error");
+    }
+  })();
+}
+
 function setBusy(form, busy, pendingText) {
   const button = form.querySelector('button[type="submit"]');
   if (!button) return;

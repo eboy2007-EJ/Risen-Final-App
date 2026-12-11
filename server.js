@@ -11,8 +11,6 @@ const {
 } = require("node:crypto");
 const { readFile } = require("node:fs/promises");
 const { Resend } = require("resend");
-const passport = require("passport");
-const GoogleStrategy = require("passport-google-oauth20").Strategy;
 
 const HOST = process.env.HOST || (
   process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"
@@ -47,7 +45,7 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
 const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI;
-let googleCallbackPath = "";
+const googleCallbackPath = "/auth/google/callback";
 let googleOAuthConfigured = false;
 let supabaseBaseUrl;
 let supabaseProjectUrl;
@@ -63,16 +61,11 @@ if (GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET && GOOGLE_REDIRECT_URI) {
   if (redirectUri.protocol !== "https:" && !isLocalHttp) {
     throw new Error("GOOGLE_REDIRECT_URI must use HTTPS.");
   }
-  googleCallbackPath = redirectUri.pathname;
-  passport.use(new GoogleStrategy({
-    clientID: GOOGLE_CLIENT_ID,
-    clientSecret: GOOGLE_CLIENT_SECRET,
-    callbackURL: GOOGLE_REDIRECT_URI
-  }, (accessToken, refreshToken, profile, done) => done(null, profile)));
+  if (redirectUri.pathname !== googleCallbackPath) {
+    throw new Error(`GOOGLE_REDIRECT_URI must use ${googleCallbackPath}.`);
+  }
   googleOAuthConfigured = true;
 }
-
-const initializePassport = passport.initialize();
 
 function supabaseErrorMessage(error) {
   if (error.status === 401 || error.status === 403) {
@@ -595,112 +588,152 @@ function redirectGoogleAuthResult(response, result) {
   response.end();
 }
 
-function runGooglePassport(request, response, options, callback) {
-  const requestUrl = new URL(request.url, `http://${HOST}:${PORT}`);
-  request.query = Object.fromEntries(requestUrl.searchParams.entries());
-
-  initializePassport(request, response, (initializeError) => {
-    if (initializeError) {
-      if (callback) callback(initializeError);
-      else sendJson(response, 500, { message: "Google sign-in could not be initialized." });
-      return;
-    }
-    const authenticate = callback
-      ? passport.authenticate("google", options, callback)
-      : passport.authenticate("google", options);
-    authenticate(request, response, (error) => {
-      if (error && !response.headersSent) {
-        if (callback) callback(error);
-        else sendJson(response, 502, { message: "Google sign-in could not be started." });
-      }
-    });
-  });
-}
-
-function startGoogleSignIn(request, response) {
+function googleOAuthNotConfigured(response) {
   if (!googleOAuthConfigured) {
     sendJson(response, 503, {
       message: "Google sign-in is not configured. Check GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI."
     });
-    return;
+    return true;
   }
+  return false;
+}
 
+function startGoogleSignIn(request, response) {
+  if (googleOAuthNotConfigured(response)) return;
   const state = randomBytes(32).toString("hex");
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  response.setHeader(
-    "Set-Cookie",
-    `google_oauth_state=${state}; HttpOnly; SameSite=Lax; Path=${googleCallbackPath}; Max-Age=300${secure}`
-  );
-  runGooglePassport(request, response, {
-    scope: ["profile", "email"],
-    state
+  const authorizationUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  authorizationUrl.searchParams.set("client_id", GOOGLE_CLIENT_ID);
+  authorizationUrl.searchParams.set("redirect_uri", GOOGLE_REDIRECT_URI);
+  authorizationUrl.searchParams.set("response_type", "code");
+  authorizationUrl.searchParams.set("scope", "openid profile email");
+  authorizationUrl.searchParams.set("access_type", "offline");
+  authorizationUrl.searchParams.set("state", state);
+
+  response.writeHead(302, {
+    Location: authorizationUrl.toString().replace(/\+/g, "%20"),
+    "Cache-Control": "no-store",
+    "Set-Cookie": `google_oauth_state=${state}; HttpOnly; SameSite=Lax; Path=${googleCallbackPath}; Max-Age=300${secure}`
   });
+  response.end();
 }
 
-async function completeGoogleSignIn(response, error, profile) {
-  if (error || !profile) {
-    const oauthError = error?.oauthError;
-    const providerResponse = error?.response;
-    console.error("OAuth Error Details:", {
-      error,
-      message: error?.message || "Passport returned no Google profile.",
-      stack: error?.stack,
-      code: error?.code || oauthError?.code,
-      status: error?.status || providerResponse?.status || oauthError?.statusCode,
-      providerError: oauthError?.message || oauthError?.toString(),
-      detail: error?.detail,
-      responseData: providerResponse?.data || oauthError?.data
-    });
-    redirectGoogleAuthResult(response, "failed");
-    return;
-  }
-
-  const email = profile.emails?.[0]?.value;
-  if (profile._json?.email_verified !== true || typeof email !== "string" || !email) {
-    redirectGoogleAuthResult(response, "unverified");
-    return;
-  }
-
+async function googleFetchJson(url, options, operation) {
+  let googleResponse;
   try {
-    const accounts = await supabaseRequest(
-      accountQueryByEmail(normalizeEmail(email), "matric,email,name")
-    );
-    const account = Array.isArray(accounts) ? accounts[0] : null;
-    if (!account) {
-      redirectGoogleAuthResult(response, "account-not-found");
-      return;
-    }
-
-    const sessionCookie = await createSessionCookie(
-      account.matric,
-      account.name || profile.displayName || "",
-      false
-    );
-    response.writeHead(302, {
-      Location: "/",
-      "Cache-Control": "no-store",
-      "Set-Cookie": [sessionCookie, clearGoogleOAuthStateCookie()]
-    });
-    response.end();
-  } catch (requestError) {
-    console.error("Google account sign-in failed:", {
-      error: requestError,
-      message: requestError.message,
-      stack: requestError.stack,
-      status: requestError.status,
-      code: requestError.code,
-      detail: requestError.detail
-    });
-    redirectGoogleAuthResult(response, "failed");
+    googleResponse = await fetch(url, options);
+  } catch (error) {
+    console.error(`Google ${operation} fetch failed:`, error);
+    throw new HttpError(502, `Google ${operation} request failed.`);
   }
+
+  let responseText;
+  try {
+    responseText = await googleResponse.text();
+  } catch (error) {
+    console.error(`Google ${operation} response could not be read:`, {
+      status: googleResponse.status,
+      error
+    });
+    throw new HttpError(502, `Google ${operation} response could not be read.`);
+  }
+
+  let data;
+  try {
+    data = JSON.parse(responseText);
+  } catch (error) {
+    console.error(`Google ${operation} returned invalid JSON:`, {
+      status: googleResponse.status,
+      responseBody: googleResponse.ok ? undefined : responseText,
+      error
+    });
+    throw new HttpError(502, `Google ${operation} returned an invalid response.`);
+  }
+
+  if (!googleResponse.ok) {
+    console.error(`Google ${operation} rejected the request:`, {
+      status: googleResponse.status,
+      response: data
+    });
+    throw new HttpError(502, `Google ${operation} request was rejected.`);
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    console.error(`Google ${operation} returned an unexpected response.`, {
+      status: googleResponse.status
+    });
+    throw new HttpError(502, `Google ${operation} returned an unexpected response.`);
+  }
+  return data;
 }
 
-function finishGoogleSignIn(request, response, url) {
-  if (!googleOAuthConfigured) {
-    sendJson(response, 503, { message: "Google sign-in is not configured." });
-    return;
+async function findOrCreateGoogleAccount(userInfo) {
+  const email = normalizeEmail(userInfo.email);
+  let accounts = await supabaseRequest(
+    accountQueryByEmail(email, "matric,email,name,first_name,last_name,job_title,timezone")
+  );
+  if (Array.isArray(accounts) && accounts.length > 0) {
+    return accounts[0];
   }
+
+  const displayName = typeof userInfo.name === "string" && userInfo.name.trim()
+    ? userInfo.name.trim()
+    : email.split("@")[0];
+  const nameParts = displayName.split(/\s+/);
+  const firstName = typeof userInfo.given_name === "string" && userInfo.given_name.trim()
+    ? userInfo.given_name.trim()
+    : nameParts[0] || "";
+  const lastName = typeof userInfo.family_name === "string" && userInfo.family_name.trim()
+    ? userInfo.family_name.trim()
+    : nameParts.slice(1).join(" ");
+  const salt = randomBytes(16);
+  const passwordHash = await derivePassword(
+    randomBytes(32).toString("base64url"),
+    salt
+  );
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const matric = `g${randomBytes(12).toString("hex")}`;
+    try {
+      const inserted = await supabaseRequest("accounts", {
+        method: "POST",
+        body: {
+          matric,
+          email,
+          name: displayName,
+          first_name: firstName,
+          last_name: lastName,
+          salt: salt.toString("hex"),
+          password_hash: passwordHash.toString("hex"),
+          created_at: new Date().toISOString()
+        },
+        prefer: "return=representation"
+      });
+      if (!Array.isArray(inserted) || inserted.length !== 1) {
+        throw new HttpError(502, "Google account could not be confirmed by Supabase.");
+      }
+      return inserted[0];
+    } catch (error) {
+      if (!(error instanceof SupabaseError) || error.status !== 409) {
+        throw error;
+      }
+      accounts = await supabaseRequest(
+        accountQueryByEmail(email, "matric,email,name,first_name,last_name,job_title,timezone")
+      );
+      if (Array.isArray(accounts) && accounts.length > 0) {
+        return accounts[0];
+      }
+    }
+  }
+  throw new HttpError(409, "Google account could not be created due to a conflicting account record.");
+}
+
+async function finishGoogleSignIn(request, response, url) {
+  if (googleOAuthNotConfigured(response)) return;
   if (url.searchParams.has("error")) {
+    console.error("Google authorization was rejected:", {
+      error: url.searchParams.get("error"),
+      description: url.searchParams.get("error_description")
+    });
     redirectGoogleAuthResult(response, "cancelled");
     return;
   }
@@ -720,10 +753,79 @@ function finishGoogleSignIn(request, response, url) {
     return;
   }
 
+  const code = url.searchParams.get("code");
+  if (!code) {
+    console.error("Google OAuth callback did not include an authorization code.");
+    redirectGoogleAuthResult(response, "failed");
+    return;
+  }
+
   response.setHeader("Set-Cookie", clearGoogleOAuthStateCookie());
-  runGooglePassport(request, response, { session: false }, (error, profile) => {
-    void completeGoogleSignIn(response, error, profile);
-  });
+  try {
+    const tokenData = await googleFetchJson(
+      "https://oauth2.googleapis.com/token",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json"
+        },
+        body: new URLSearchParams({
+          client_id: GOOGLE_CLIENT_ID,
+          client_secret: GOOGLE_CLIENT_SECRET,
+          redirect_uri: GOOGLE_REDIRECT_URI,
+          grant_type: "authorization_code",
+          code
+        }).toString()
+      },
+      "token exchange"
+    );
+    if (typeof tokenData.access_token !== "string" || !tokenData.access_token) {
+      console.error("Google token exchange response did not contain an access token.", {
+        responseFields: Object.keys(tokenData)
+      });
+      throw new HttpError(502, "Google did not return an access token.");
+    }
+
+    const userInfo = await googleFetchJson(
+      "https://www.googleapis.com/oauth2/v2/userinfo",
+      {
+        headers: {
+          Authorization: `Bearer ${tokenData.access_token}`,
+          Accept: "application/json"
+        }
+      },
+      "user profile"
+    );
+    if (userInfo.verified_email !== true) {
+      redirectGoogleAuthResult(response, "unverified");
+      return;
+    }
+
+    const email = normalizeEmail(userInfo.email);
+    const account = await findOrCreateGoogleAccount({ ...userInfo, email });
+    const sessionCookie = await createSessionCookie(
+      account.matric,
+      account.name || userInfo.name || email,
+      false
+    );
+    response.writeHead(302, {
+      Location: `/?login_success=${encodeURIComponent(email)}`,
+      "Cache-Control": "no-store",
+      "Set-Cookie": [sessionCookie, clearGoogleOAuthStateCookie()]
+    });
+    response.end();
+  } catch (error) {
+    console.error("Google OAuth callback failed:", {
+      error,
+      message: error?.message,
+      stack: error?.stack,
+      status: error?.status,
+      code: error?.code,
+      detail: error?.detail
+    });
+    redirectGoogleAuthResult(response, "failed");
+  }
 }
 
 function createPasswordResetCodeHash(email, code) {
@@ -1269,7 +1371,7 @@ const server = http.createServer(async (request, response) => {
       return;
     }
     if (googleCallbackPath && pathname === googleCallbackPath && request.method === "GET") {
-      finishGoogleSignIn(request, response, url);
+      await finishGoogleSignIn(request, response, url);
       return;
     }
     if (pathname === "/api/signup" && request.method === "POST") {
