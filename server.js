@@ -11,6 +11,8 @@ const {
 } = require("node:crypto");
 const { readFile } = require("node:fs/promises");
 const { Resend } = require("resend");
+const passport = require("passport");
+const GoogleStrategy = require("passport-google-oauth20").Strategy;
 
 const HOST = process.env.HOST || (
   process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"
@@ -42,12 +44,35 @@ const PASSPORT_TYPES = new Map([
 ]);
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
+const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI;
+let googleCallbackPath = "";
+let googleOAuthConfigured = false;
 let supabaseBaseUrl;
 let supabaseProjectUrl;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the server environment.");
 }
+
+if (GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET && GOOGLE_REDIRECT_URI) {
+  const redirectUri = new URL(GOOGLE_REDIRECT_URI);
+  const isLocalHttp = redirectUri.protocol === "http:" &&
+    ["localhost", "127.0.0.1"].includes(redirectUri.hostname);
+  if (redirectUri.protocol !== "https:" && !isLocalHttp) {
+    throw new Error("GOOGLE_REDIRECT_URI must use HTTPS.");
+  }
+  googleCallbackPath = redirectUri.pathname;
+  passport.use(new GoogleStrategy({
+    clientID: GOOGLE_CLIENT_ID,
+    clientSecret: GOOGLE_CLIENT_SECRET,
+    callbackURL: GOOGLE_REDIRECT_URI
+  }, (accessToken, refreshToken, profile, done) => done(null, profile)));
+  googleOAuthConfigured = true;
+}
+
+const initializePassport = passport.initialize();
 
 function supabaseErrorMessage(error) {
   if (error.status === 401 || error.status === 403) {
@@ -546,6 +571,140 @@ async function logIn(request, response) {
     matric: account.matric
   }, {
     "Set-Cookie": await createSessionCookie(account.matric, account.name || "", rememberMe)
+  });
+}
+
+function getCookieValue(request, name) {
+  const cookie = (request.headers.cookie || "").split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`));
+  return cookie ? cookie.slice(name.length + 1) : "";
+}
+
+function clearGoogleOAuthStateCookie() {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `google_oauth_state=; HttpOnly; SameSite=Lax; Path=${googleCallbackPath}; Max-Age=0${secure}`;
+}
+
+function redirectGoogleAuthResult(response, result) {
+  response.writeHead(302, {
+    Location: `/?google_auth=${encodeURIComponent(result)}`,
+    "Cache-Control": "no-store",
+    "Set-Cookie": clearGoogleOAuthStateCookie()
+  });
+  response.end();
+}
+
+function runGooglePassport(request, response, options, callback) {
+  const requestUrl = new URL(request.url, `http://${HOST}:${PORT}`);
+  request.query = Object.fromEntries(requestUrl.searchParams.entries());
+
+  initializePassport(request, response, (initializeError) => {
+    if (initializeError) {
+      if (callback) callback(initializeError);
+      else sendJson(response, 500, { message: "Google sign-in could not be initialized." });
+      return;
+    }
+    const authenticate = callback
+      ? passport.authenticate("google", options, callback)
+      : passport.authenticate("google", options);
+    authenticate(request, response, (error) => {
+      if (error && !response.headersSent) {
+        if (callback) callback(error);
+        else sendJson(response, 502, { message: "Google sign-in could not be started." });
+      }
+    });
+  });
+}
+
+function startGoogleSignIn(request, response) {
+  if (!googleOAuthConfigured) {
+    sendJson(response, 503, {
+      message: "Google sign-in is not configured. Check GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI."
+    });
+    return;
+  }
+
+  const state = randomBytes(32).toString("hex");
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  response.setHeader(
+    "Set-Cookie",
+    `google_oauth_state=${state}; HttpOnly; SameSite=Lax; Path=${googleCallbackPath}; Max-Age=300${secure}`
+  );
+  runGooglePassport(request, response, {
+    scope: ["profile", "email"],
+    state
+  });
+}
+
+async function completeGoogleSignIn(response, error, profile) {
+  if (error || !profile) {
+    console.error("Google OAuth authentication failed.");
+    redirectGoogleAuthResult(response, "failed");
+    return;
+  }
+
+  const email = profile.emails?.[0]?.value;
+  if (profile._json?.email_verified !== true || typeof email !== "string" || !email) {
+    redirectGoogleAuthResult(response, "unverified");
+    return;
+  }
+
+  try {
+    const accounts = await supabaseRequest(
+      accountQueryByEmail(normalizeEmail(email), "matric,email,name")
+    );
+    const account = Array.isArray(accounts) ? accounts[0] : null;
+    if (!account) {
+      redirectGoogleAuthResult(response, "account-not-found");
+      return;
+    }
+
+    const sessionCookie = await createSessionCookie(
+      account.matric,
+      account.name || profile.displayName || "",
+      false
+    );
+    response.writeHead(302, {
+      Location: "/",
+      "Cache-Control": "no-store",
+      "Set-Cookie": [sessionCookie, clearGoogleOAuthStateCookie()]
+    });
+    response.end();
+  } catch (requestError) {
+    console.error("Google account sign-in failed:", requestError.message);
+    redirectGoogleAuthResult(response, "failed");
+  }
+}
+
+function finishGoogleSignIn(request, response, url) {
+  if (!googleOAuthConfigured) {
+    sendJson(response, 503, { message: "Google sign-in is not configured." });
+    return;
+  }
+  if (url.searchParams.has("error")) {
+    redirectGoogleAuthResult(response, "cancelled");
+    return;
+  }
+
+  const states = url.searchParams.getAll("state");
+  const cookieState = getCookieValue(request, "google_oauth_state");
+  const queryState = states.length === 1 ? states[0] : "";
+  const cookieBytes = Buffer.from(cookieState);
+  const queryBytes = Buffer.from(queryState);
+  if (
+    !/^[a-f0-9]{64}$/.test(cookieState) ||
+    !/^[a-f0-9]{64}$/.test(queryState) ||
+    cookieBytes.length !== queryBytes.length ||
+    !timingSafeEqual(cookieBytes, queryBytes)
+  ) {
+    redirectGoogleAuthResult(response, "invalid-state");
+    return;
+  }
+
+  response.setHeader("Set-Cookie", clearGoogleOAuthStateCookie());
+  runGooglePassport(request, response, { session: false }, (error, profile) => {
+    void completeGoogleSignIn(response, error, profile);
   });
 }
 
@@ -1087,6 +1246,14 @@ const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, `http://${HOST}:${PORT}`);
     const pathname = decodeURIComponent(url.pathname);
 
+    if (pathname === "/auth/google" && request.method === "GET") {
+      startGoogleSignIn(request, response);
+      return;
+    }
+    if (googleCallbackPath && pathname === googleCallbackPath && request.method === "GET") {
+      finishGoogleSignIn(request, response, url);
+      return;
+    }
     if (pathname === "/api/signup" && request.method === "POST") {
       await signUp(request, response);
       return;

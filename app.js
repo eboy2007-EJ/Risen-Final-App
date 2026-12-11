@@ -54,6 +54,19 @@ function showToast(message, type = "success") {
   window.setTimeout(() => toast.remove(), 4200);
 }
 
+const googleAuthMessages = {
+  "account-not-found": "No account is registered with that Google email. Create an account with this email first.",
+  cancelled: "Google sign-in was cancelled.",
+  failed: "Google sign-in failed. Please try again.",
+  "invalid-state": "Google sign-in could not be verified. Please try again.",
+  unverified: "Google sign-in requires a verified email address."
+};
+const googleAuthResult = new URLSearchParams(window.location.search).get("google_auth");
+if (googleAuthResult && googleAuthMessages[googleAuthResult]) {
+  showToast(googleAuthMessages[googleAuthResult], "error");
+  window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
+}
+
 async function requestJson(url, options = {}) {
   const response = await fetch(url, {
     credentials: "same-origin",
@@ -502,10 +515,6 @@ confirmResetForm.addEventListener("submit", async (event) => {
   } finally {
     setBusy(confirmResetForm, false);
   }
-});
-
-document.querySelector("#google-signin").addEventListener("click", () => {
-  showToast("Google sign-in isn't configured for this account yet.", "error");
 });
 
 document.querySelector("#view-demo").addEventListener("click", () => {
