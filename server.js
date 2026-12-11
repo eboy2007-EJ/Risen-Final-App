@@ -147,7 +147,7 @@ async function supabaseRequest(resource, { method = "GET", body, prefer } = {}) 
       body: body === undefined ? undefined : JSON.stringify(body)
     });
   } catch (error) {
-    console.error("Supabase connection failed:", error.message);
+    console.error("Supabase connection failed:", error);
     throw new HttpError(503, "Online account data is unavailable. Please try again.");
   }
 
@@ -639,7 +639,18 @@ function startGoogleSignIn(request, response) {
 
 async function completeGoogleSignIn(response, error, profile) {
   if (error || !profile) {
-    console.error("Google OAuth authentication failed.");
+    const oauthError = error?.oauthError;
+    const providerResponse = error?.response;
+    console.error("OAuth Error Details:", {
+      error,
+      message: error?.message || "Passport returned no Google profile.",
+      stack: error?.stack,
+      code: error?.code || oauthError?.code,
+      status: error?.status || providerResponse?.status || oauthError?.statusCode,
+      providerError: oauthError?.message || oauthError?.toString(),
+      detail: error?.detail,
+      responseData: providerResponse?.data || oauthError?.data
+    });
     redirectGoogleAuthResult(response, "failed");
     return;
   }
@@ -672,7 +683,14 @@ async function completeGoogleSignIn(response, error, profile) {
     });
     response.end();
   } catch (requestError) {
-    console.error("Google account sign-in failed:", requestError.message);
+    console.error("Google account sign-in failed:", {
+      error: requestError,
+      message: requestError.message,
+      stack: requestError.stack,
+      status: requestError.status,
+      code: requestError.code,
+      detail: requestError.detail
+    });
     redirectGoogleAuthResult(response, "failed");
   }
 }
