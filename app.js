@@ -22,6 +22,7 @@ const deleteModalConfirm = document.querySelector("#delete-modal-confirm");
 const sidebar = document.querySelector("#sidebar");
 const sidebarBackdrop = document.querySelector("#sidebar-backdrop");
 let currentUser = null;
+let isDemoMode = false;
 let toastTimer;
 let deleteModalTrigger = null;
 let signupLoginMode = false;
@@ -163,8 +164,9 @@ function closeSidebar() {
   document.querySelector("#menu-button").setAttribute("aria-expanded", "false");
 }
 
-function showDashboard(user) {
+function showDashboard(user, demo = false) {
   currentUser = user;
+  isDemoMode = demo;
   authScreen.classList.add("hidden");
   dashboard.classList.remove("hidden");
   const name = user.name || "there";
@@ -176,25 +178,14 @@ function showDashboard(user) {
   profileFirstName.value = firstName;
   profileLastName.value = lastName;
   profileEmailInput.value = user.email || "";
+  if (demo) {
+    profileJobTitle.value = "Product Designer";
+    profileTimezone.value = "UTC";
+    switchTab("home");
+    return;
+  }
   switchTab("home");
   loadProfile();
-}
-
-async function restoreSession() {
-  try {
-    const session = await requestJson("/api/me");
-    showDashboard({
-      ...session,
-      email: session.email || ""
-    });
-  } catch (error) {
-    if (error.status === 401) {
-      autofillLoginAllowed = true;
-    } else {
-      showToast(error.message || "Unable to check your sign-in session.", "error");
-    }
-  }
-  if (autofillLoginAllowed) scheduleAutofilledLogin();
 }
 
 function switchTab(tabName) {
@@ -222,6 +213,7 @@ function switchTab(tabName) {
 }
 
 async function loadProfile() {
+  if (isDemoMode) return;
   try {
     const profile = await requestJson("/api/profile");
     currentUser = { ...currentUser, ...profile };
@@ -344,6 +336,10 @@ function scheduleAutofilledLogin() {
 }
 
 async function downloadAccountData(button) {
+  if (isDemoMode) {
+    showToast("Data export is unavailable in the demo.", "error");
+    return;
+  }
   button.disabled = true;
   try {
     const data = await requestJson("/api/export-data");
@@ -381,6 +377,11 @@ function closeDeleteModal(restoreFocus = true) {
 }
 
 async function deleteCurrentAccount(button) {
+  if (isDemoMode) {
+    closeDeleteModal();
+    showToast("Account deletion is unavailable in the demo.", "error");
+    return;
+  }
   button.disabled = true;
   button.textContent = "Deleting…";
   try {
@@ -389,6 +390,7 @@ async function deleteCurrentAccount(button) {
     dashboard.classList.add("hidden");
     authScreen.classList.remove("hidden");
     currentUser = null;
+    isDemoMode = false;
     loginForm.reset();
     signupForm.reset();
     resetForm.reset();
@@ -441,6 +443,10 @@ document.querySelector("#back-to-login").addEventListener("click", () => switchA
 document.querySelector("#back-to-login-from-code").addEventListener("click", () => switchAuthMode("login"));
 resetForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (isDemoMode) {
+    showToast("Password reset is unavailable in the demo.", "error");
+    return;
+  }
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 15000);
   setBusy(resetForm, true, "Sending code…");
@@ -471,6 +477,10 @@ resetForm.addEventListener("submit", async (event) => {
 });
 confirmResetForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (isDemoMode) {
+    showToast("Password reset is unavailable in the demo.", "error");
+    return;
+  }
   setBusy(confirmResetForm, true, "Resetting password…");
   try {
     const formData = new FormData(confirmResetForm);
@@ -496,6 +506,18 @@ confirmResetForm.addEventListener("submit", async (event) => {
 
 document.querySelector("#google-signin").addEventListener("click", () => {
   showToast("Google sign-in isn't configured for this account yet.", "error");
+});
+
+document.querySelector("#view-demo").addEventListener("click", () => {
+  showDashboard({
+    name: "Demo User",
+    email: "demo@risenlogins.com",
+    firstName: "Demo",
+    lastName: "User",
+    jobTitle: "Product Designer",
+    timezone: "UTC"
+  }, true);
+  showToast("You’re viewing the live demo.");
 });
 
 document.querySelectorAll("[data-tab]").forEach((link) => {
@@ -552,6 +574,10 @@ document.querySelectorAll("[data-action]").forEach((button) => {
         profileFirstName.focus();
         break;
       case "change-password":
+        if (isDemoMode) {
+          showToast("Password changes are unavailable in the demo.", "error");
+          break;
+        }
         showResetForm();
         authScreen.classList.remove("hidden");
         dashboard.classList.add("hidden");
@@ -578,6 +604,15 @@ document.querySelector("#view-live-demo").addEventListener("click", () => {
 
 document.querySelector("#logout-button").addEventListener("click", async (event) => {
   const button = event.currentTarget;
+  if (isDemoMode) {
+    dashboard.classList.add("hidden");
+    authScreen.classList.remove("hidden");
+    currentUser = null;
+    isDemoMode = false;
+    switchAuthMode("login");
+    showToast("Exited the demo.");
+    return;
+  }
   button.disabled = true;
   autofillLoginAllowed = true;
   autofillLoginSubmitted = false;
@@ -604,8 +639,6 @@ document.querySelector("#logout-button").addEventListener("click", async (event)
   }
 });
 
-document.addEventListener("DOMContentLoaded", restoreSession);
-
 document.querySelector("#profile-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -625,6 +658,12 @@ document.querySelector("#profile-form").addEventListener("submit", async (event)
       jobTitle: profileJobTitle.value.trim(),
       timezone: profileTimezone.value
     };
+    if (isDemoMode) {
+      currentUser = { ...currentUser, ...body, name };
+      updateProfileNameDisplay(name);
+      showToast("Profile updated in this demo.", "success");
+      return;
+    }
     const profile = await requestJson("/api/profile", {
       method: "POST",
       body: JSON.stringify(body)
