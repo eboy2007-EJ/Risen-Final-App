@@ -6,11 +6,13 @@
     <meta name="theme-color" content="#0a1128">
     <meta name="description" content="Your personal account dashboard.">
     <title>Risen Logins — Your account, in focus</title>
+      <link rel="manifest" href="/manifest.json">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/style.css">
     <script src="/app.js" defer></script>
+      
   </head>
   <body>
     <div class="ambient ambient-one" aria-hidden="true"></div>
@@ -314,5 +316,18 @@
       </section>
     </div>
     <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
-  </body>
+  <script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js')
+        .then(registration => {
+          console.log('ServiceWorker registered successfully');
+        })
+        .catch(err => {
+          console.log('ServiceWorker registration failed: ', err);
+        });
+    });
+  }
+</script>
+</body>
 </html>
