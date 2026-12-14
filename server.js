@@ -1371,13 +1371,15 @@ async function uploadPassportImage(request, response) {
 }
 
 async function serveStatic(pathname, response) {
-  const files = {
+    const files = {
     "/": ["index.html", "text/html; charset=utf-8"],
     "/index.html": ["index.html", "text/html; charset=utf-8"],
     "/reset-password": ["index.html", "text/html; charset=utf-8"],
     "/family-message": ["family-message.html", "text/html; charset=utf-8"],
     "/style.css": ["style.css", "text/css"],
     "/app.js": ["app.js", "application/javascript"],
+    "/manifest.json": ["manifest.json", "application/json"],
+    "/sw.js": ["sw.js", "application/javascript"],
     "/download (3).jpg": ["download (3).jpg", "image/jpeg"]
   };
   const file = files[pathname];
