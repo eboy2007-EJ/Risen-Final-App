@@ -1,4 +1,4 @@
-const CACHE_NAME = "risen-app-v3";
+const CACHE_NAME = "risen-app-v2";
 const ASSETS_TO_CACHE = [
   "/",
   "/index.html",
