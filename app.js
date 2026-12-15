@@ -649,10 +649,6 @@ document.querySelectorAll("[data-action]").forEach((button) => {
   });
 });
 
-document.querySelector("#view-live-demo").addEventListener("click", () => {
-  showToast("The live demo link has not been configured yet.", "error");
-});
-
 document.querySelector("#logout-button").addEventListener("click", async (event) => {
   const button = event.currentTarget;
   if (isDemoMode) {
