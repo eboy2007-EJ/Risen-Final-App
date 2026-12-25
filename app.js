@@ -606,14 +606,15 @@ document.addEventListener("keydown", (event) => {
     }
   }
 });
-deleteModalCancel.addEventListener("click", closeDeleteModal);
-deleteModal.addEventListener("click", (event) => {
-  if (event.target.matches("[data-delete-modal-dismiss]")) closeDeleteModal();
-});
-deleteModalConfirm.addEventListener("click", () => {
-  void deleteCurrentAccount(deleteModalConfirm);
-});
-
+if (deleteModalCancel && deleteModal && deleteModalConfirm) {
+  deleteModalCancel.addEventListener("click", closeDeleteModal);
+  deleteModal.addEventListener("click", (event) => {
+    if (event.target.matches("[data-delete-modal-dismiss]")) closeDeleteModal();
+  });
+  deleteModalConfirm.addEventListener("click", () => {
+    void deleteCurrentAccount(deleteModalConfirm);
+  });
+}
 document.querySelectorAll("[data-action]").forEach((button) => {
   button.addEventListener("click", () => {
     switch (button.dataset.action) {

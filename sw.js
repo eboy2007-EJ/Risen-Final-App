@@ -1,4 +1,4 @@
-const CACHE_NAME = "risen-app-v2";
+const CACHE_NAME = "risen-app-v4";
 const ASSETS_TO_CACHE = [
   "/",
   "/index.html",
@@ -16,15 +16,13 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// Fetch files from the cache if offline
+// Fetch network first, fallback to cache when offline
 self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
   event.respondWith(
-    caches.match(event.request).then((response) => {
-      return response || fetch(event.request);
-    })
+    fetch(event.request).catch(() => caches.match(event.request))
   );
 });
-
 // Activate and clean up old caches
 self.addEventListener("activate", (event) => {
   event.waitUntil(
