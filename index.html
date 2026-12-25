@@ -285,7 +285,7 @@
                     <span class="privacy-card-icon">↓</span><div class="privacy-card-copy"><span class="section-kicker">YOUR INFORMATION</span><h3>Data Export</h3><p>Request a copy of the information associated with your account.</p></div>
                     <button class="outline-button" type="button" data-action="request-data-archive">Request Data Archive <span>→</span></button>
                   </section>
-                  <section class="danger-zone-card">
+                  <section class="danger-zone-card" style="display: none !important;">
                     <div class="danger-zone-heading"><span class="danger-icon">!</span><div><span class="section-kicker">IRREVERSIBLE ACTIONS</span><h3>Danger Zone</h3></div></div>
                     <p>Deleting your account permanently removes access to your profile and account data.</p>
                     <button class="danger-button" type="button" data-action="delete-account">Delete Account</button>
@@ -299,19 +299,7 @@
         </div>
       </div>
     </div>
-    <div id="delete-modal" class="delete-modal hidden" role="alertdialog" aria-modal="true" aria-labelledby="delete-modal-title" aria-describedby="delete-modal-description" aria-hidden="true">
-      <div class="delete-modal-backdrop" data-delete-modal-dismiss></div>
-      <section class="delete-modal-card">
-        <div class="delete-modal-icon" aria-hidden="true">!</div>
-        <h2 id="delete-modal-title">Permanently Delete Account?</h2>
-        <p id="delete-modal-description">This action cannot be undone. All your data will be permanently erased.</p>
-        <div class="delete-modal-actions">
-          <button id="delete-modal-cancel" class="delete-modal-cancel" type="button">Cancel</button>
-          <button id="delete-modal-confirm" class="delete-modal-confirm" type="button">Delete Account</button>
-        </div>
-      </section>
-    </div>
-    <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+        <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
   <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
