@@ -272,29 +272,84 @@
             </section>
 
             <section id="tab-privacy" class="tab-panel hidden" aria-labelledby="privacy-title">
-              <div class="section-heading"><div><span class="section-kicker">YOUR PEACE OF MIND</span><h2 id="privacy-title">Privacy &amp; security</h2><p>You’re in control of your information.</p></div></div>
-              <div class="privacy-hero"><div class="privacy-shield">◇</div><div><span class="section-kicker">YOUR ACCOUNT IS PROTECTED</span><h3>Privacy comes first.</h3><p>Your information is private and is only used to support your account.</p></div><span class="privacy-check">✓</span></div>
-              <div class="privacy-layout">
-                <section class="privacy-accordions" aria-label="Privacy details">
-                  <details class="privacy-accordion" open><summary><span class="accordion-index">01</span><span>Information stored</span><span class="accordion-chevron">⌄</span></summary><div class="accordion-content"><p>Your account stores the details you provide, including your name, email, profile information, and secure sign-in records.</p></div></details>
-                  <details class="privacy-accordion"><summary><span class="accordion-index">02</span><span>How information is used</span><span class="accordion-chevron">⌄</span></summary><div class="accordion-content"><p>Your information is used to manage your account, protect access, and provide the features available in this application.</p></div></details>
-                  <details class="privacy-accordion"><summary><span class="accordion-index">03</span><span>Account controls</span><span class="accordion-chevron">⌄</span></summary><div class="accordion-content"><p>You can review and update your profile details at any time. Contact your administrator for account-level requests.</p></div></details>
-                </section>
-                <div class="privacy-action-cards">
-                  <section class="data-export-card">
-                    <span class="privacy-card-icon">↓</span><div class="privacy-card-copy"><span class="section-kicker">YOUR INFORMATION</span><h3>Data Export</h3><p>Request a copy of the information associated with your account.</p></div>
-                    <button class="outline-button" type="button" data-action="request-data-archive">Request Data Archive <span>→</span></button>
-                  </section>
-                  <section class="danger-zone-card" style="display: none !important;">
-                    <div class="danger-zone-heading"><span class="danger-icon">!</span><div><span class="section-kicker">IRREVERSIBLE ACTIONS</span><h3>Danger Zone</h3></div></div>
-                    <p>Deleting your account permanently removes access to your profile and account data.</p>
-                    <button class="danger-button" type="button" data-action="delete-account">Delete Account</button>
-                  </section>
-                </div>
-              </div>
-              <div class="privacy-footnote"><span>ⓘ</span> For account assistance, please contact your administrator.</div>
-              <footer class="dashboard-footer"><span>Made for you, one detail at a time.</span><span>© <span class="footer-year"></span> Risen Logins</span></footer>
-            </section>
+  <div class="section-heading">
+    <div>
+      <span class="section-kicker">YOUR PEACE OF MIND</span>
+      <h2 id="privacy-title">Privacy &amp; security</h2>
+      <p>You're in control of your information.</p>
+    </div>
+  </div>
+
+  <div class="privacy-hero">
+    <div class="privacy-shield">◇</div>
+    <div>
+      <span class="section-kicker">YOUR ACCOUNT IS PROTECTED</span>
+      <h3>Privacy comes first.</h3>
+      <p>Your information is private and is only used to support your account.</p>
+    </div>
+  </div>
+
+  <div class="privacy-layout">
+    <section class="privacy-accordions" aria-label="Privacy details">
+      <details class="privacy-accordion" open>
+        <summary>
+          <span class="accordion-index">01</span>
+          Information stored
+          <span class="accordion-chevron">⌄</span>
+        </summary>
+        <div class="accordion-content">
+          <p>Your account stores the details you provide, including your name, email, profile information, and secure sign-in records. Passwords are hashed and never stored in plain text.</p>
+        </div>
+      </details>
+
+      <details class="privacy-accordion">
+        <summary>
+          <span class="accordion-index">02</span>
+          How information is used
+          <span class="accordion-chevron">⌄</span>
+        </summary>
+        <div class="accordion-content">
+          <p>Account information is used only to provide sign-in, password recovery, session security, and the dashboard features you choose to use. We do not sell personal data.</p>
+        </div>
+      </details>
+
+      <details class="privacy-accordion">
+        <summary>
+          <span class="accordion-index">03</span>
+          Account controls
+          <span class="accordion-chevron">⌄</span>
+        </summary>
+        <div class="accordion-content">
+          <p>You can update your profile details, change your password, review active devices, and sign out at any time.</p>
+        </div>
+      </details>
+    </section>
+
+    <div class="privacy-action-cards">
+      <section class="data-export-card">
+        <span class="privacy-card-icon">⤓</span>
+        <div class="privacy-card-copy">
+          <span class="section-kicker">YOUR INFORMATION</span>
+          <h3>Data Export</h3>
+          <p>Request a copy of the information associated with your account.</p>
+          <button class="outline-button" type="button" data-action="request-export">
+            Request Data Archive →
+          </button>
+        </div>
+      </section>
+      <!-- Danger Zone card intentionally removed -->
+    </div>
+  </div>
+
+  <div class="privacy-responsible">
+    <h3>Responsible use</h3>
+    <p>Use only accounts you are authorized to access, keep your password private, and do not share password-reset codes. This project is a template and may not meet every production or legal requirement.</p>
+  </div>
+
+  <div class="privacy-footnote">
+    <span>ⓘ</span> For account assistance, contact your administrator.
+  </div>
+</section>
           </main>
         </div>
       </div>
